@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Secrets and local configuration
+.env
+
+# Data and generated artifacts
+data/raw/*
+!data/raw/.gitkeep
+data/external/*
+!data/external/.gitkeep
+artifacts/**
+!artifacts/**/.gitkeep
+
+# Local tooling
+.pytest_cache/
+.coverage
+htmlcov/
+.streamlit/secrets.toml
