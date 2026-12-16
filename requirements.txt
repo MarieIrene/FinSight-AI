@@ -1,7 +1,12 @@
-streamlit
+fastapi
+uvicorn[standard]
+python-multipart
 pandas
 numpy
 scikit-learn
 joblib
+pytest
+httpx
+streamlit
 matplotlib
 seaborn

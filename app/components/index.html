@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FinSight AI — Business Failure Early Warning System</title>
+  <meta name="description" content="AI-powered early warning system that predicts business financial distress risk.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23123A63'/%3E%3Cpath d='M7 22l6-6 4 4 8-9' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <!-- ============================== SIDEBAR -->
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">
+      <div class="brand-logo">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-9"/><path d="M15 6h6v6"/></svg>
+      </div>
+      <div>
+        <div class="brand-name">FinSight AI</div>
+        <div class="brand-sub">Business Failure Early Warning</div>
+      </div>
+    </div>
+    <nav class="nav" id="nav">
+      <div class="nav-label">Overview</div>
+      <a href="#dashboard" data-page="dashboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>Dashboard</a>
+      <div class="nav-label">Analyse</div>
+      <a href="#assess" data-page="assess"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>Risk Assessment</a>
+      <a href="#simulator" data-page="simulator"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>What-If Simulator</a>
+      <a href="#batch" data-page="batch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>Batch Analysis</a>
+      <div class="nav-label">Records</div>
+      <a href="#history" data-page="history"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>Assessment History</a>
+      <a href="#model" data-page="model"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a4 4 0 0 0-4 4v1H6a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h1v3a4 4 0 0 0 8 0v-1"/><circle cx="17" cy="9" r="3"/><path d="M17 12v3a2 2 0 0 1-2 2"/></svg>Model Insights</a>
+    </nav>
+    <div class="sidebar-foot">
+      <strong>Applied AI Training · Group 1</strong>
+      Predicting business financial distress early.
+    </div>
+  </aside>
+  <div class="overlay" id="overlay"></div>
+
+  <!-- ============================== MAIN -->
+  <div class="main">
+    <header class="topbar">
+      <button class="menu-btn" id="menuBtn" aria-label="Open menu">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+      </button>
+      <div>
+        <h1 id="pageTitle">Dashboard</h1>
+        <div class="crumb" id="pageCrumb">Overview of all business assessments</div>
+      </div>
+      <div class="topbar-right">
+        <select class="select" id="currency" aria-label="Currency" style="width:auto;padding:7px 10px;">
+          <option value="RWF">RWF</option><option value="USD">USD</option><option value="EUR">EUR</option><option value="KES">KES</option><option value="UGX">UGX</option>
+        </select>
+        <span class="status-pill"><span class="status-dot" id="statusDot"></span><span class="txt" id="statusTxt">Connecting…</span></span>
+      </div>
+    </header>
+
+    <main class="content">
+      <!-- ========================== DASHBOARD -->
+      <section class="page" id="page-dashboard">
+        <div class="page-head">
+          <div>
+            <h2>Financial health overview</h2>
+            <p>Monitor the risk level of every business you have assessed and catch warning signs before they become failures.</p>
+          </div>
+          <a href="#assess" class="btn btn-primary"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>New assessment</a>
+        </div>
+
+        <div class="grid grid-4 stagger" id="kpis">
+          <div class="card kpi navy">
+            <div class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 21h18"/><path d="M5 21V8l7-5 7 5v13"/><path d="M9 21v-6h6v6"/></svg></div>
+            <div class="kpi-label">Businesses assessed</div>
+            <div class="kpi-value tabular" id="kpiTotal">0</div>
+            <div class="kpi-sub" id="kpiTotalSub">All saved assessments</div>
+          </div>
+          <div class="card kpi">
+            <div class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8z"/></svg></div>
+            <div class="kpi-label">Average health score</div>
+            <div class="kpi-value tabular" id="kpiScore">–</div>
+            <div class="kpi-sub">100 = no distress signal</div>
+          </div>
+          <div class="card kpi">
+            <div class="kpi-icon" style="background:var(--high-bg);color:var(--high)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12" y2="17"/></svg></div>
+            <div class="kpi-label">High-risk businesses</div>
+            <div class="kpi-value tabular" id="kpiHigh">0</div>
+            <div class="kpi-sub" id="kpiHighSub">Need immediate action</div>
+          </div>
+          <div class="card kpi">
+            <div class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg></div>
+            <div class="kpi-label">Model accuracy</div>
+            <div class="kpi-value tabular" id="kpiAcc">–</div>
+            <div class="kpi-sub" id="kpiAccSub">ROC AUC –</div>
+          </div>
+        </div>
+
+        <div class="grid grid-main mt-20">
+          <div class="card">
+            <div class="card-title"><h3>Average health score over time</h3><span class="hint">Daily average · last 14 active days</span></div>
+            <div class="chart" id="trendChart"></div>
+          </div>
+          <div class="card">
+            <div class="card-title"><h3>Risk distribution</h3><span class="hint" id="distHint"></span></div>
+            <div class="donut-wrap" id="donut"></div>
+          </div>
+        </div>
+
+        <div class="grid grid-main mt-20">
+          <div class="card">
+            <div class="card-title"><h3>Recent assessments</h3><a href="#history" class="btn btn-ghost btn-sm">View all</a></div>
+            <div class="recent-list" id="recentList"></div>
+          </div>
+          <div class="card">
+            <div class="card-title"><h3>Assessments by sector</h3><span class="hint">Count · bar = avg health score</span></div>
+            <div class="hbar" id="sectorBars"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================== ASSESS -->
+      <section class="page" id="page-assess">
+        <div class="page-head">
+          <div>
+            <h2>Business risk assessment</h2>
+            <p>Enter the business's financial figures for the latest period. FinSight AI predicts its financial distress risk, explains which indicators drive it and tells you what to do.</p>
+          </div>
+        </div>
+        <div class="grid grid-form">
+          <div class="card" id="assess-form-card">
+            <div class="card-title"><h3>Financial information</h3></div>
+            <div class="presets">
+              <span class="muted" style="font-size:12.5px;align-self:center">Try an example:</span>
+              <button type="button" class="chip" data-preset="healthy"><span class="dot" style="background:var(--low)"></span>Healthy</button>
+              <button type="button" class="chip" data-preset="warning"><span class="dot" style="background:var(--medium)"></span>Warning</button>
+              <button type="button" class="chip" data-preset="distressed"><span class="dot" style="background:var(--high)"></span>Distressed</button>
+            </div>
+            <form id="assessForm" novalidate>
+              <div class="form-section">Business details</div>
+              <div class="field">
+                <label for="f-name">Business name <span class="opt">optional</span></label>
+                <input class="input" id="f-name" name="business_name" maxlength="120" placeholder="e.g. Kigali Fresh Foods Ltd">
+              </div>
+              <div class="field-row">
+                <div class="field">
+                  <label for="f-sector">Sector</label>
+                  <select class="select" id="f-sector" name="sector">
+                    <option value="">Select…</option><option>Retail</option><option>Manufacturing</option><option>Agriculture</option><option>Services</option><option>Technology</option><option>Hospitality</option><option>Construction</option><option>Transport</option><option>Other</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="f-period">Period</label>
+                  <input class="input" id="f-period" name="period" maxlength="30" placeholder="e.g. FY2025">
+                </div>
+              </div>
+
+              <div class="form-section">Financial indicators</div>
+              <div class="field">
+                <label for="f-revenue">Annual revenue</label>
+                <div class="input-wrap"><span class="cur" data-cur></span><input class="input tabular" id="f-revenue" name="annual_revenue" type="number" step="any" min="0" required placeholder="0"></div>
+              </div>
+              <div class="field">
+                <label for="f-opex">Operating expenses</label>
+                <div class="input-wrap"><span class="cur" data-cur></span><input class="input tabular" id="f-opex" name="operating_expenses" type="number" step="any" min="0" required placeholder="0"></div>
+              </div>
+              <div class="field-row">
+                <div class="field">
+                  <label for="f-debt">Total debt</label>
+                  <div class="input-wrap"><span class="cur" data-cur></span><input class="input tabular" id="f-debt" name="total_debt" type="number" step="any" min="0" required placeholder="0"></div>
+                </div>
+                <div class="field">
+                  <label for="f-assets">Total assets</label>
+                  <div class="input-wrap"><span class="cur" data-cur></span><input class="input tabular" id="f-assets" name="total_assets" type="number" step="any" min="0" required placeholder="0"></div>
+                </div>
+              </div>
+              <div class="field-row">
+                <div class="field">
+                  <label for="f-cash">Cash flow</label>
+                  <div class="input-wrap"><span class="cur" data-cur></span><input class="input tabular" id="f-cash" name="cash_flow" type="number" step="any" required placeholder="0"></div>
+                  <span class="field-help">Negative if cash is going out</span>
+                </div>
+                <div class="field">
+                  <label for="f-profit">Net profit / loss</label>
+                  <div class="input-wrap"><span class="cur" data-cur></span><input class="input tabular" id="f-profit" name="net_profit" type="number" step="any" required placeholder="0"></div>
+                  <button type="button" class="link-btn" id="estProfit" style="align-self:flex-start">Estimate: revenue − expenses</button>
+                </div>
+              </div>
+
+              <div class="form-section">Calculated ratios</div>
+              <div class="live-ratios">
+                <div class="ratio-box"><div class="r-label">Debt-to-asset ratio</div><div class="r-value tabular" id="lr-dar">–</div></div>
+                <div class="ratio-box"><div class="r-label">Return on assets (ROA)</div><div class="r-value tabular" id="lr-roa">–</div></div>
+                <div class="ratio-box"><div class="r-label">Expense ratio</div><div class="r-value tabular" id="lr-er">–</div></div>
+                <div class="ratio-box"><div class="r-label">Profit margin</div><div class="r-value tabular" id="lr-pm">–</div></div>
+              </div>
+              <button type="submit" class="btn btn-primary btn-block" id="assessBtn">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M3 17l6-6 4 4 8-9"/></svg>Predict risk level
+              </button>
+              <button type="reset" class="btn btn-ghost btn-block" style="margin-top:8px">Clear form</button>
+            </form>
+          </div>
+
+          <div id="resultArea">
+            <div class="card empty-state">
+              <div class="es-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg></div>
+              <h3>No assessment yet</h3>
+              <p>Fill in the financial information on the left, or pick an example, then press <strong>Predict risk level</strong>.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================== SIMULATOR -->
+      <section class="page" id="page-simulator">
+        <div class="page-head">
+          <div>
+            <h2>What-if simulator</h2>
+            <p>See how changes in your finances would move the risk level, for example cutting expenses by 10% or repaying part of the debt. Simulations are not saved.</p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn btn-outline" id="simLoadLast">Use last assessment</button>
+            <button class="btn btn-ghost" id="simReset">Reset sliders</button>
+          </div>
+        </div>
+        <div class="grid grid-form">
+          <div class="card">
+            <div class="card-title"><h3>Adjust indicators</h3><span class="hint" id="simBaseName">Base: example business</span></div>
+            <div id="sliders"></div>
+          </div>
+          <div class="grid" style="gap:20px">
+            <div class="card">
+              <div class="card-title"><h3>Simulated result</h3><span id="simBadge"></span></div>
+              <div class="gauge-wrap" id="simGauge"></div>
+              <div class="sim-compare">
+                <div class="sc-box"><div class="sc-label">Current health score</div><div class="sc-val tabular" id="simBefore">–</div></div>
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="var(--navy)" stroke-width="2.4" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+                <div class="sc-box"><div class="sc-label">Simulated health score</div><div class="sc-val tabular" id="simAfter">–</div></div>
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-title"><h3>What this scenario means</h3></div>
+              <div id="simAdvice" class="muted">Move a slider to start.</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================== BATCH -->
+      <section class="page" id="page-batch">
+        <div class="page-head">
+          <div>
+            <h2>Batch analysis</h2>
+            <p>Upload a CSV file with many businesses to screen them all at once. Required columns: <code>annual_revenue, operating_expenses, total_debt, total_assets, cash_flow, net_profit</code> (optional: <code>business_name, sector</code>).</p>
+          </div>
+          <a class="btn btn-outline" href="/api/template.csv" download><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>Download template</a>
+        </div>
+        <div class="card">
+          <label class="dropzone" id="dropzone">
+            <input type="file" accept=".csv" id="csvInput" class="sr-only">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M16 16l-4-4-4 4"/><line x1="12" y1="12" x2="12" y2="21"/><path d="M20.4 18.4A5 5 0 0 0 18 9h-1.3A8 8 0 1 0 3 16.3"/></svg>
+            <h4 id="dzTitle">Drop your CSV here or click to browse</h4>
+            <p>Up to 5,000 rows · results are saved to your history</p>
+          </label>
+          <label style="display:flex;gap:8px;align-items:center;margin-top:14px;font-size:13.5px;cursor:pointer">
+            <input type="checkbox" id="batchSave" checked> Save results to assessment history
+          </label>
+        </div>
+        <div id="batchResult" class="mt-20"></div>
+      </section>
+
+      <!-- ========================== HISTORY -->
+      <section class="page" id="page-history">
+        <div class="page-head">
+          <div>
+            <h2>Assessment history</h2>
+            <p>Every saved assessment. Open one to see its full report and recommendations.</p>
+          </div>
+        </div>
+        <div class="card">
+          <div class="toolbar">
+            <input class="input grow" id="histSearch" placeholder="Search by business or sector…">
+            <select class="select" id="histLevel">
+              <option value="">All risk levels</option><option value="Low">Low risk</option><option value="Medium">Medium risk</option><option value="High">High risk</option>
+            </select>
+            <button class="btn btn-outline" id="histExport"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>Export CSV</button>
+            <button class="btn btn-danger" id="histClear">Clear all</button>
+          </div>
+          <div id="histTable"></div>
+        </div>
+      </section>
+
+      <!-- ========================== MODEL -->
+      <section class="page" id="page-model">
+        <div class="page-head">
+          <div>
+            <h2>Model insights</h2>
+            <p>How the machine learning model was trained, how well it performs and which financial indicators matter most.</p>
+          </div>
+        </div>
+        <div id="modelContent"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Detail modal -->
+  <div class="modal-bg" id="modal">
+    <div class="modal">
+      <div class="modal-head">
+        <h3 id="modalTitle">Assessment</h3>
+        <div style="display:flex;gap:8px">
+          <button class="btn btn-outline btn-sm" id="modalSim">Open in simulator</button>
+          <button class="btn btn-ghost btn-icon" id="modalClose" aria-label="Close"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+        </div>
+      </div>
+      <div class="modal-body" id="modalBody"></div>
+    </div>
+  </div>
+
+  <div class="tooltip" id="tooltip"></div>
+  <div class="toasts" id="toasts"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>
