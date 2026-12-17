@@ -1,11 +1,11 @@
 # FinSight AI model: guide for the dashboard
 
-How the Streamlit dashboard uses the FinSight backend. The dashboard is in `app/dashboard/`: `styles.css` holds the design, `ui.py` the shared components, and `views/` the six pages. The model, the API and the database are finished and tested. The dashboard only **calls the API** through `app/client.py`; it never loads the model or opens the database itself. See `docs/architecture.md` for the full picture, and `docs/deployment.md` to put it online.
+How the dashboard uses the FinSight backend.
+- **The dashboard:** the dashboard team's web app in `app/dashboard/frontend/` (`index.html`, `styles.css`, `app.js`). It runs full-screen inside the Streamlit app.
+- **Its requests:** each `api("/api/...")` call in `app.js` is carried by `bridge.js` to Python. There `app/dashboard/adapter.py` answers it through `app/client.py`, which calls the REST API, which in turn uses the model and the database.
+- **To change what a page shows:** edit `app.js` and, if it needs new data, the matching method in `adapter.py`.
 
-```
-Streamlit dashboard --(app/client.py, HTTP/JSON)--> REST API --> ML model
-                                                             --> Database (saved assessments)
-```
+The sections below describe the client and the API that the adapter uses. See `docs/architecture.md` for the full picture, and `docs/deployment.md` to put it online.
 
 ## 1. Setup (local)
 

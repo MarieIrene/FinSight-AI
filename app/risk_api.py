@@ -124,6 +124,7 @@ class RatioDetail(BaseModel):
     failed_median: float
     percentile: float = Field(description="Where the value sits among training companies (0-100)")
     push: float = Field(description="How much this ratio raises (+) or lowers (-) the risk")
+    impact: float = Field(description="Risk score drop if only this ratio were at a typical healthy level")
     is_warning: bool
 
 
@@ -136,6 +137,7 @@ class Assessment(BaseModel):
     risk_score: float = Field(description="0-1, higher = riskier. A ranking, not a probability.")
     warning_signs: list[str]
     advice: list[str]
+    recommendations: dict = Field(description="headline, summary, actions (title, detail, priority), alerts, strengths")
     ratios: list[RatioDetail]
     out_of_range: list[str] = Field(description="Ratios outside the range seen in training")
     model_version: str

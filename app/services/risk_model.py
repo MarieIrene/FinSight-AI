@@ -31,7 +31,7 @@ import numpy as np
 import pandas as pd
 import sklearn
 from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import average_precision_score, confusion_matrix, make_scorer, roc_auc_score
+from sklearn.metrics import average_precision_score, confusion_matrix, make_scorer, roc_auc_score, roc_curve
 from sklearn.model_selection import (
     RepeatedStratifiedKFold,
     StratifiedKFold,
@@ -42,12 +42,14 @@ from sklearn.model_selection import (
 from sklearn.pipeline import Pipeline, make_pipeline
 from sklearn.preprocessing import StandardScaler
 
+from app.services.recommendations import build_recommendations
+
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DATA_PATH = PROJECT_ROOT / "data" / "processed" / "data_clean.csv"
 MODEL_PATH = PROJECT_ROOT / "artifacts" / "models" / "finsight_improved_model.joblib"
 METRICS_PATH = PROJECT_ROOT / "artifacts" / "metrics" / "finsight_improved_metrics.json"
 
-MODEL_VERSION = "finsight-lr4-1.1"
+MODEL_VERSION = "finsight-lr4-1.2"
 TARGET = "Bankrupt?"
 SEED = 42
 TEST_SIZE = 0.2
@@ -70,10 +72,10 @@ LABELS = {
     "asset_turnover": "Revenue / total assets",
 }
 MEANING = {
-    "net_income_to_assets": "Profit left after all costs and interest, for every franc the business owns.",
+    "net_income_to_assets": "Profit left after all costs and interest, compared with what the business owns.",
     "debt_ratio": "Share of what the business owns that is paid for with debt.",
-    "cash_flow_to_assets": "Cash the business generates, for every franc it owns.",
-    "asset_turnover": "Sales made for every franc the business owns.",
+    "cash_flow_to_assets": "Cash the business generates, compared with what it owns.",
+    "asset_turnover": "Sales, compared with what the business owns.",
 }
 WARNING_TEXT = {
     "net_income_to_assets": "Profit after interest is low for the size of the business",
@@ -164,9 +166,14 @@ def train(data_path: Path | str = DATA_PATH) -> dict[str, Any]:
     levels = pd.Series([_level(s, thresholds) for s in score], index=y_test.index)
     alert = (levels != "Low").astype(int)
     tn, fp, fn, tp = confusion_matrix(y_test, alert).ravel()
+    fpr, tpr, _ = roc_curve(y_test, score)
+    keep = np.unique(np.linspace(0, len(fpr) - 1, min(len(fpr), 80)).round().astype(int))  # enough points to draw
     test_metrics = {
         "companies": int(len(y_test)),
         "bankrupt": int(y_test.sum()),
+        "train_companies": int(len(y_train)),
+        "train_bankrupt": int(y_train.sum()),
+        "roc_curve": {"fpr": [round(float(v), 4) for v in fpr[keep]], "tpr": [round(float(v), 4) for v in tpr[keep]]},
         "roc_auc": round(float(roc_auc_score(y_test, score)), 4),
         "pr_auc": round(float(average_precision_score(y_test, score)), 4),
         "recall_at_15pct": round(float(_recall_at_budget(y_test, score)), 4),
@@ -296,8 +303,14 @@ class RiskModel:
         score = float(self.pipeline.predict_proba(X)[0, 1])
         pushes = self._pushes(X)[0]
         ref = self.bundle["reference"]
+        # Impact of each ratio: how much lower the risk score would be if only that ratio were at the
+        # level of a typical healthy business (positive = this ratio raises the risk).
+        variants = pd.concat([X] * len(self.features), ignore_index=True)
+        for i, key in enumerate(self.features):
+            variants.loc[i, key] = ref[key]["healthy_median"]
+        impacts = score - self.pipeline.predict_proba(variants)[:, 1]
         ratios = []
-        for key, push in zip(self.features, pushes):
+        for key, push, impact in zip(self.features, pushes, impacts):
             value = float(X.iloc[0][key])
             ratios.append({
                 "key": key,
@@ -308,16 +321,19 @@ class RiskModel:
                 "failed_median": ref[key]["failed_median"],
                 "percentile": self._percentile(key, value),
                 "push": round(float(push), 3),
+                "impact": round(float(impact), 4),
                 "is_warning": bool(push > WARNING_PUSH),
             })
         ratios.sort(key=lambda r: r["push"], reverse=True)
         warnings_ = [r for r in ratios if r["is_warning"]]
+        level = self.risk_level(score)
         return {
-            "risk_level": self.risk_level(score),
+            "risk_level": level,
             "risk_score": round(score, 4),
             "warning_signs": [WARNING_TEXT[r["key"]] for r in warnings_],
             "advice": [ADVICE[r["key"]] for r in warnings_],
             "ratios": ratios,
+            "recommendations": build_recommendations(level, ratios),
             "out_of_range": self._out_of_range(X.iloc[0]),
             "model_version": self.bundle["model_version"],
             "disclaimer": DISCLAIMER,

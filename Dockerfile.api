@@ -22,7 +22,7 @@ RUN pip install -r requirements-api.txt
 
 # Only what the model API needs
 COPY app/__init__.py app/risk_api.py app/database.py app/
-COPY app/services/risk_model.py app/services/
+COPY app/services/risk_model.py app/services/recommendations.py app/services/
 COPY train_risk_model.py .
 COPY data/processed/data_clean.csv data/processed/
 

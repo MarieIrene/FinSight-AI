@@ -5,11 +5,11 @@ FinSight AI flags businesses at risk of failure from 4 financial ratios. It retu
 ## How it works
 
 ```
-Streamlit dashboard --(app/client.py, HTTP/JSON)--> REST API (FastAPI) --> ML model
-                                                                       --> Database (SQLite / PostgreSQL)
+Dashboard (HTML/CSS/JS) --bridge--> Streamlit (Python) --app/client.py--> REST API (FastAPI) --> ML model
+                                                                                            --> Database (SQLite / PostgreSQL)
 ```
 
-The dashboard never touches the model or the database directly: everything goes through the API. The API can run as a separate server, or embedded inside the Streamlit app for a single free deployment. See [docs/architecture.md](docs/architecture.md).
+The dashboard was designed and built by the dashboard team as a web app (`app/dashboard/frontend`). It runs full-screen inside the Streamlit app, unchanged in look and behaviour. Its requests go through Python and the API, never straight to the model or the database. The API can run as a separate server, or embedded inside the Streamlit app for a single free deployment. See [docs/architecture.md](docs/architecture.md).
 
 **Dashboard pages:** Dashboard (overview KPIs, trend, risk distribution, sectors) · Risk Assessment · What-If Simulator · Batch Analysis (CSV) · Assessment History · Model Insights.
 
@@ -17,14 +17,19 @@ The dashboard never touches the model or the database directly: everything goes 
 
 ```text
 FinSight-AI/
-├── streamlit_app.py             # Dashboard entry point (navigation)
+├── streamlit_app.py             # App entry point: shows the dashboard full-screen
 ├── app/
-│   ├── dashboard/               # Dashboard: styles.css, ui.py (components), views/ (the 6 pages)
-│   ├── client.py                # Dashboard -> API client (remote or embedded backend)
+│   ├── dashboard/
+│   │   ├── frontend/            # The dashboard (dashboard team): index.html, styles.css, app.js + bridge.js
+│   │   ├── component.py         # Shows it in Streamlit and answers its requests
+│   │   └── adapter.py           # Turns its /api/... requests into backend calls
+│   ├── client.py                # Python client for the API (remote or embedded backend)
 │   ├── risk_api.py              # Backend: REST API (FastAPI)
 │   ├── database.py              # Backend: database access (SQLAlchemy)
-│   └── services/risk_model.py   # Backend: the ML model (train, load, assess, explain)
-├── .streamlit/config.toml       # Dashboard theme
+│   └── services/
+│       ├── risk_model.py        # Backend: the ML model (train, load, assess, explain)
+│       └── recommendations.py   # Backend: headline, action plan, warning signs and strengths per level
+├── .streamlit/config.toml       # Streamlit settings
 ├── data/
 │   ├── raw/                     # Original UCI data (not in Git; see docs/data_dictionary.md)
 │   ├── processed/data_clean.csv # Cleaned data the model is trained on

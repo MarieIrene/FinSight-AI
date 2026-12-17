@@ -15,7 +15,7 @@ The dashboard → client → API → model / database path is the same code in b
 ---
 
 ## Before you start
-1. The code must be on GitHub (e.g. the `main` branch of `MarieIrene/FinSight-AI`). It must include `streamlit_app.py`, `app/`, `data/processed/data_clean.csv`, `requirements.txt` and `.streamlit/config.toml`.
+1. The code must be on GitHub (the `improved-model` branch of `MarieIrene/FinSight-AI`, or `main` once it is merged). It must include `streamlit_app.py`, `app/`, `data/processed/data_clean.csv`, `requirements.txt` and `.streamlit/config.toml`.
 2. Create free accounts, signing in with GitHub:
    - https://share.streamlit.io for the dashboard;
    - https://neon.tech for the database;
@@ -33,7 +33,7 @@ The dashboard → client → API → model / database path is the same code in b
 1. Go to https://share.streamlit.io and click **Create app**, then **Deploy a public app from GitHub**.
 2. Fill in:
    - **Repository:** `MarieIrene/FinSight-AI`
-   - **Branch:** `main`
+   - **Branch:** `improved-model` (or `main` after the pull request is merged)
    - **Main file path:** `streamlit_app.py`
    - **App URL:** pick a name, e.g. `finsight-ai` gives `https://finsight-ai.streamlit.app`
 3. Open **Advanced settings**:

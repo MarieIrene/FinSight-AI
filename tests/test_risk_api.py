@@ -42,7 +42,7 @@ def examples(api):
 def test_health_reports_every_part(api):
     body = api.get("/health").json()
     assert body["status"] == "ok"
-    assert body["model_loaded"] is True and body["model_version"] == "finsight-lr4-1.1"
+    assert body["model_loaded"] is True and body["model_version"] == "finsight-lr4-1.2"
     assert body["database"] == {"connected": True, "type": "sqlite"}
 
 

@@ -1,41 +1,45 @@
 # FinSight AI: system architecture
 
-FinSight AI has four parts. Each part only talks to its neighbour, through a clear interface.
+FinSight AI has these parts. Each part only talks to its neighbour, through a clear interface.
 
 ```mermaid
 flowchart LR
     U([Business owner / analyst]) -->|browser| D
-    subgraph Frontend
-        D[Streamlit dashboard<br/>streamlit_app.py]
+    subgraph Frontend["Streamlit app"]
+        D[Dashboard: HTML/CSS/JS<br/>app/dashboard/frontend]
+        B[Bridge + adapter<br/>bridge.js, component.py, adapter.py]
         C[API client<br/>app/client.py]
     end
     subgraph Backend
         A[REST API - FastAPI<br/>app/risk_api.py]
-        M[ML model<br/>app/services/risk_model.py]
+        M[ML model + recommendations<br/>app/services/]
     end
-    DB[(Database<br/>SQLite locally / PostgreSQL deployed<br/>app/database.py)]
-    D --> C
+    DB[(Database<br/>SQLite / PostgreSQL<br/>app/database.py)]
+    D -->|"api('/api/predict', ...)"| B
+    B --> C
     C -->|HTTP + JSON<br/>X-API-Key header| A
     A -->|Python call| M
     A -->|SQL via SQLAlchemy| DB
 ```
 
-| Part | File | Job | Talks to | How |
-|---|---|---|---|---|
-| **Dashboard** | `streamlit_app.py` | Forms, results, charts, history pages | API client | Python call |
-| **API client** | `app/client.py` | Turns each dashboard action into an HTTP request | REST API | HTTP + JSON |
-| **REST API (backend)** | `app/risk_api.py` | Checks input and the API key, runs the model, saves results | Model, database | Python call, SQL |
-| **ML model** | `app/services/risk_model.py` | Risk score, level, warning signs, advice | (nothing) | |
-| **Database** | `app/database.py` | Stores every assessment (`assessments` table) | (nothing) | |
+| Part | File | Job | Talks to |
+|---|---|---|---|
+| **Dashboard** (dashboard team) | `app/dashboard/frontend/` | Pages, forms, charts, report, history: the whole user interface | Bridge |
+| **Bridge** | `frontend/bridge.js`, `app/dashboard/component.py` | Carries each page request to Python and the answer back, inside the Streamlit app | Adapter |
+| **Adapter** | `app/dashboard/adapter.py` | Turns the page's `/api/...` requests into API calls and reshapes the answers for the page | API client |
+| **API client** | `app/client.py` | Makes the HTTP calls to the API | REST API |
+| **REST API (backend)** | `app/risk_api.py` | Checks input and the API key, runs the model, saves results | Model, database |
+| **ML model** | `app/services/risk_model.py`, `recommendations.py` | Risk score, level, per-ratio impact, warning signs, action plan | (nothing) |
+| **Database** | `app/database.py` | Stores every assessment (`assessments` table) | (nothing) |
 
-The dashboard **never** loads the model or opens the database itself. Everything goes through the API. So the same backend can later serve a mobile app or a bank's system, and the model can be updated without touching the dashboard.
+The dashboard **never** loads the model or opens the database itself. So the same backend can later serve a mobile app or a bank's system, and the model can be updated without touching the dashboard.
 
 ## What happens when a user assesses a business
 
 ```mermaid
 sequenceDiagram
     actor User
-    participant D as Dashboard (Streamlit)
+    participant D as Dashboard (+ bridge, client)
     participant A as REST API (FastAPI)
     participant M as ML model
     participant DB as Database
