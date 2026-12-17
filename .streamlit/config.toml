@@ -1,0 +1,12 @@
+# The dashboard itself (app/dashboard/frontend) carries its own design; this only sets the
+# page background behind it and turns off Streamlit's extras.
+[theme]
+base = "light"
+primaryColor = "#123A63"
+backgroundColor = "#F5F8FB"
+
+[client]
+toolbarMode = "minimal"
+
+[browser]
+gatherUsageStats = false

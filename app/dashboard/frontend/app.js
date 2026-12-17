@@ -1,4 +1,5 @@
-/* FinSight AI dashboard — vanilla JS single-page app talking to the FastAPI backend. */
+/* FinSight AI dashboard — vanilla JS single-page app talking to the FinSight backend
+   (through bridge.js: dashboard -> Python client -> REST API -> model / database). */
 (() => {
   "use strict";
 
@@ -7,23 +8,24 @@
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const LEVEL_COLOR = { Low: "#16A34A", Medium: "#EAB308", High: "#DC2626" };
   const LEVEL_TEXT = { Low: "Low risk", Medium: "Medium risk", High: "High risk" };
-  const NAVY = "#123A63";
-  const RAW = ["annual_revenue", "operating_expenses", "total_debt", "total_assets", "cash_flow", "net_profit"];
+  // Brand colour (navy) from the stylesheet, so charts always match the page
+  const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  const NAVY = cssVar("--navy") || "#123A63";
+  const tint = (a) => `rgba(${cssVar("--navy-rgb") || "18, 58, 99"}, ${a})`;
+  // The 4 ratios the model uses (0-1 scale of the training data)
+  const RAW = ["net_income_to_assets", "debt_ratio", "cash_flow_to_assets", "asset_turnover"];
   const RAW_LABEL = {
-    annual_revenue: "Annual revenue", operating_expenses: "Operating expenses", total_debt: "Total debt",
-    total_assets: "Total assets", cash_flow: "Cash flow", net_profit: "Net profit / loss",
+    net_income_to_assets: "Net income / total assets", debt_ratio: "Debt ratio",
+    cash_flow_to_assets: "Cash flow / total assets", asset_turnover: "Revenue / total assets",
   };
-  const state = { currency: localStorage.getItem("fs-currency") || "RWF", model: null, lastInputs: null, lastResult: null, history: [] };
+  const LIVE_ID = { net_income_to_assets: "#lr-net", debt_ratio: "#lr-debt", cash_flow_to_assets: "#lr-cash", asset_turnover: "#lr-turn" };
+  const state = { model: null, lastInputs: null, lastResult: null, history: [] };
 
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const pct = (v, d = 1) => (v == null || isNaN(v) ? "–" : `${(v * 100).toFixed(d)}%`);
   const num = (v, d = 2) => (v == null || isNaN(v) ? "–" : Number(v).toFixed(d));
-  function money(v, compact = true) {
-    if (v == null || isNaN(v)) return "–";
-    const opts = { maximumFractionDigits: compact ? 1 : 0 };
-    if (compact && Math.abs(v) >= 10000) opts.notation = "compact";
-    return `${state.currency} ${new Intl.NumberFormat("en-US", opts).format(v)}`;
-  }
+  const ratio = (v) => num(v, 3);
+  const score = (p) => (p == null || isNaN(p) ? "–" : (p * 100).toFixed(0));   // risk score 0-100
   const fmtDate = (iso) => {
     const d = new Date(iso);
     return isNaN(d) ? iso : d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
@@ -41,16 +43,9 @@
   };
   const badge = (level, extra = "") => `<span class="badge ${level} ${extra}">${ICON[level]}${LEVEL_TEXT[level]}</span>`;
 
+  // Every call goes to the backend through the bridge (see bridge.js); errors carry the backend's message.
   async function api(path, opts = {}) {
-    const res = await fetch(path, opts);
-    let body = null;
-    try { body = await res.json(); } catch { /* non-JSON */ }
-    if (!res.ok) {
-      let msg = body?.detail ?? `Request failed (${res.status})`;
-      if (Array.isArray(msg)) msg = msg.map((d) => `${d.loc?.slice(-1)[0] ?? ""}: ${d.msg}`).join("; ");
-      throw new Error(msg);
-    }
-    return body;
+    return window.FinSightBridge.request(path, { method: opts.method || "GET", body: opts.body ?? null });
   }
 
   function toast(msg, type = "info") {
@@ -121,25 +116,12 @@
   $("#menuBtn").addEventListener("click", () => document.body.classList.add("nav-open"));
   $("#overlay").addEventListener("click", () => document.body.classList.remove("nav-open"));
 
-  // currency
-  const curSel = $("#currency");
-  curSel.value = state.currency;
-  const paintCurrency = () => $$("[data-cur]").forEach((el) => { el.textContent = state.currency; });
-  curSel.addEventListener("change", () => {
-    state.currency = curSel.value;
-    localStorage.setItem("fs-currency", state.currency);
-    paintCurrency();
-    route();
-    if (state.lastResult && $("#resultArea .result-hero")) renderResult($("#resultArea"), state.lastResult, state.lastInputs, state.lastMeta);
-  });
-  paintCurrency();
-
   // ------------------------------------------------------------------ status
   async function checkHealth() {
     try {
       const h = await api("/api/health");
       $("#statusDot").className = `status-dot ${h.model_ready ? "ok" : "err"}`;
-      $("#statusTxt").textContent = h.model_ready ? "AI model online" : "Model not trained";
+      $("#statusTxt").textContent = !h.model_ready ? "Model not loaded" : h.database_connected ? "AI model online" : "Database offline";
       if (h.model_ready && !state.model) state.model = await api("/api/model");
     } catch {
       $("#statusDot").className = "status-dot err";
@@ -149,15 +131,15 @@
 
   // ================================================================== CHARTS
   function gaugeSVG(prob, level) {
-    // Semicircle 0..100 % distress probability with Low/Medium/High zones.
-    const t = state.model?.thresholds || { medium: 0.35, high: 0.65 };
+    // Semicircle 0..100 risk score with Low/Medium/High zones.
+    const t = state.model?.thresholds || { medium: 0.2, high: 0.71 };
     const cx = 120, cy = 120, r = 92, len = Math.PI * r;
     const arc = `M ${cx - r} ${cy} A ${r} ${r} 0 0 1 ${cx + r} ${cy}`;
     const seg = (from, to, color) =>
       `<path d="${arc}" fill="none" stroke="${color}" stroke-width="18" stroke-dasharray="${len * (to - from) - 2} ${len}" stroke-dashoffset="${-len * from}" opacity=".22"/>`;
     const angle = -90 + 180 * prob;
     return `
-      <svg viewBox="0 0 240 150" role="img" aria-label="Distress probability ${pct(prob)} – ${LEVEL_TEXT[level]}">
+      <svg viewBox="0 0 240 150" role="img" aria-label="Risk score ${score(prob)} out of 100 – ${LEVEL_TEXT[level]}">
         ${seg(0, t.medium, LEVEL_COLOR.Low)}${seg(t.medium, t.high, LEVEL_COLOR.Medium)}${seg(t.high, 1, LEVEL_COLOR.High)}
         <path class="gauge-arc" d="${arc}" fill="none" stroke="${LEVEL_COLOR[level]}" stroke-width="18" stroke-linecap="round"
               stroke-dasharray="${len}" stroke-dashoffset="${len}" data-offset="${len * (1 - prob)}"/>
@@ -165,10 +147,10 @@
           <line x1="${cx}" y1="${cy}" x2="${cx}" y2="${cy - r + 26}" stroke="${NAVY}" stroke-width="3.5" stroke-linecap="round"/>
         </g>
         <circle cx="${cx}" cy="${cy}" r="9" fill="${NAVY}" stroke="#fff" stroke-width="3"/>
-        <text x="${cx - r}" y="${cy + 22}" text-anchor="middle" class="axis-text">0%</text>
-        <text x="${cx + r}" y="${cy + 22}" text-anchor="middle" class="axis-text">100%</text>
-        <text x="${cx}" y="${cy - 30}" text-anchor="middle" class="gauge-value" data-count="${prob * 100}">0%</text>
-        <text x="${cx}" y="${cy + 26}" text-anchor="middle" class="gauge-caption">Distress probability</text>
+        <text x="${cx - r}" y="${cy + 22}" text-anchor="middle" class="axis-text">0</text>
+        <text x="${cx + r}" y="${cy + 22}" text-anchor="middle" class="axis-text">100</text>
+        <text x="${cx}" y="${cy - 30}" text-anchor="middle" class="gauge-value" data-count="${prob * 100}">0</text>
+        <text x="${cx}" y="${cy + 26}" text-anchor="middle" class="gauge-caption">Risk score</text>
       </svg>`;
   }
   function animateGauge(root) {
@@ -179,7 +161,7 @@
         const to = +t.dataset.count, start = performance.now();
         const step = (now) => {
           const p = Math.min(1, (now - start) / 1300), e = 1 - Math.pow(1 - p, 3);
-          t.textContent = `${(to * e).toFixed(1)}%`;
+          t.textContent = `${(to * e).toFixed(0)}`;
           if (p < 1) requestAnimationFrame(step);
         };
         requestAnimationFrame(step);
@@ -199,7 +181,7 @@
         transform="rotate(-90 90 90)" data-tip="<b>${LEVEL_TEXT[l]}</b>${dist[l]} businesses · ${pct(frac, 0)}"/>`;
       offset += frac * c;
       return s;
-    }).join("") : `<circle cx="90" cy="90" r="${r}" fill="none" stroke="rgba(18,58,99,.08)" stroke-width="24"/>`;
+    }).join("") : `<circle cx="90" cy="90" r="${r}" fill="none" stroke="${tint(.08)}" stroke-width="24"/>`;
     el.innerHTML = `
       <svg viewBox="0 0 180 180" role="img" aria-label="Risk distribution">
         ${segs}
@@ -304,11 +286,8 @@
 
   // ================================================================== ASSESS
   const form = $("#assessForm");
-  const PRESETS = {
-    healthy: { business_name: "Kigali Fresh Foods Ltd", sector: "Retail", period: "FY2025", annual_revenue: 850000000, operating_expenses: 680000000, total_debt: 190000000, total_assets: 620000000, cash_flow: 140000000, net_profit: 120000000 },
-    warning: { business_name: "Umoja Textiles", sector: "Manufacturing", period: "FY2025", annual_revenue: 1200000000, operating_expenses: 1110000000, total_debt: 610000000, total_assets: 950000000, cash_flow: 30000000, net_profit: 18000000 },
-    distressed: { business_name: "Sunrise Lodge", sector: "Hospitality", period: "FY2025", annual_revenue: 300000000, operating_expenses: 352000000, total_debt: 540000000, total_assets: 560000000, cash_flow: -45000000, net_profit: -88000000 },
-  };
+  // Examples come from the model (companies from its test data): healthy, warning (medium), distressed
+  const PRESETS = new Proxy({}, { get: (_, k) => state.model?.presets?.[k] });
   const readForm = () => {
     const fd = new FormData(form), out = {};
     for (const [k, v] of fd.entries()) out[k] = RAW.includes(k) ? (v === "" ? null : Number(v)) : v.trim() || null;
@@ -318,52 +297,43 @@
     Object.entries(data).forEach(([k, v]) => { if (form.elements[k]) form.elements[k].value = v ?? ""; });
     updateLiveRatios();
   }
+  // Low / Medium / High for one ratio: on the healthy side of a typical healthy business = Low,
+  // beyond a typical failed business = High, in between = Medium.
+  const inputInfo = (key) => (state.model?.inputs || []).find((i) => i.key === key);
   function classify(key, v) {
-    const rules = {
-      debt_to_asset_ratio: v <= 0.6 ? "Low" : v <= 0.8 ? "Medium" : "High",
-      roa: v >= 0.02 ? "Low" : v >= 0 ? "Medium" : "High",
-      expense_ratio: v <= 0.9 ? "Low" : v <= 1 ? "Medium" : "High",
-      profit_margin: v >= 0.03 ? "Low" : v >= 0 ? "Medium" : "High",
-      cash_flow_to_debt: v >= 0.2 ? "Low" : v >= 0 ? "Medium" : "High",
-      asset_turnover: v >= 0.5 ? "Low" : v >= 0.25 ? "Medium" : "High",
-    };
-    return rules[key];
+    const i = inputInfo(key);
+    if (!i || v == null || isNaN(v)) return "Low";
+    const up = i.better === "higher";
+    if (up ? v >= i.healthy_median : v <= i.healthy_median) return "Low";
+    if (up ? v <= i.failed_median : v >= i.failed_median) return "High";
+    return "Medium";
   }
-  function localRatios(d) {
-    const ok = (x) => x != null && !isNaN(x);
-    return {
-      debt_to_asset_ratio: ok(d.total_debt) && d.total_assets > 0 ? d.total_debt / d.total_assets : null,
-      roa: ok(d.net_profit) && d.total_assets > 0 ? d.net_profit / d.total_assets : null,
-      expense_ratio: ok(d.operating_expenses) && d.annual_revenue > 0 ? d.operating_expenses / d.annual_revenue : null,
-      profit_margin: ok(d.net_profit) && d.annual_revenue > 0 ? d.net_profit / d.annual_revenue : null,
-    };
-  }
+  const LIVE_WORD = { Low: "Healthy", Medium: "Watch", High: "Weak" };   // compared with typical companies
   function updateLiveRatios() {
-    const r = localRatios(readForm());
-    const set = (id, key, v) => {
-      const el = $(id);
-      el.textContent = v == null ? "–" : key === "debt_to_asset_ratio" || key === "expense_ratio" ? num(v, 2) : pct(v);
-      el.style.color = v == null ? "" : { Low: "var(--low-text)", Medium: "var(--medium-text)", High: "var(--high-text)" }[classify(key, v)];
-    };
-    set("#lr-dar", "debt_to_asset_ratio", r.debt_to_asset_ratio);
-    set("#lr-roa", "roa", r.roa);
-    set("#lr-er", "expense_ratio", r.expense_ratio);
-    set("#lr-pm", "profit_margin", r.profit_margin);
+    const d = readForm();
+    RAW.forEach((k) => {
+      const el = $(LIVE_ID[k]), v = d[k];
+      el.textContent = v == null || isNaN(v) ? "–" : `${ratio(v)} · ${LIVE_WORD[classify(k, v)]}`;
+      el.style.color = v == null || isNaN(v) ? "" : { Low: "var(--low-text)", Medium: "var(--medium-text)", High: "var(--high-text)" }[classify(k, v)];
+    });
+  }
+  function paintFieldHelp() {
+    (state.model?.inputs || []).forEach((i) => {
+      const el = $(`[data-help="${i.key}"]`);
+      if (el) el.textContent = `${i.meaning} ${i.better === "higher" ? "Higher" : "Lower"} is better. Typical healthy business: ${ratio(i.healthy_median)} · typical failed business: ${ratio(i.failed_median)}.`;
+    });
   }
   form.addEventListener("input", (e) => { e.target.classList.remove("invalid"); updateLiveRatios(); });
   form.addEventListener("reset", () => setTimeout(updateLiveRatios));
-  $$("[data-preset]").forEach((b) => b.addEventListener("click", () => fillForm(PRESETS[b.dataset.preset])));
-  $("#estProfit").addEventListener("click", () => {
-    const d = readForm();
-    if (d.annual_revenue == null || d.operating_expenses == null) return toast("Enter revenue and operating expenses first.", "error");
-    form.elements.net_profit.value = d.annual_revenue - d.operating_expenses;
-    updateLiveRatios();
-  });
+  $$("[data-preset]").forEach((b) => b.addEventListener("click", () => {
+    if (!PRESETS[b.dataset.preset]) return toast("The model is still loading, try again in a moment.", "error");
+    fillForm(PRESETS[b.dataset.preset]);
+  }));
 
   function validate(d) {
     const errs = [];
     RAW.forEach((k) => {
-      const bad = d[k] == null || isNaN(d[k]) || (["annual_revenue", "operating_expenses", "total_debt"].includes(k) && d[k] < 0) || (k === "total_assets" && d[k] <= 0);
+      const bad = d[k] == null || isNaN(d[k]) || d[k] < 0 || d[k] > 1;
       form.elements[k].classList.toggle("invalid", bad);
       if (bad) errs.push(k);
     });
@@ -373,12 +343,12 @@
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const d = readForm();
-    if (validate(d).length) return toast("Please complete the highlighted fields (assets must be > 0, revenue, expenses and debt cannot be negative).", "error");
+    if (validate(d).length) return toast("Please fill in the highlighted ratios with a number between 0 and 1.", "error");
     const btn = $("#assessBtn"), html = btn.innerHTML;
     btn.disabled = true; btn.innerHTML = '<span class="spinner"></span>Analysing…';
     $("#resultArea").innerHTML = `<div class="card"><div class="skeleton" style="height:180px"></div><div class="skeleton mt-20" style="height:24px;width:60%"></div><div class="skeleton mt-20" style="height:120px"></div></div>`;
     try {
-      const res = await api("/api/predict", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(d) });
+      const res = await api("/api/predict", { method: "POST", body: d });
       state.lastInputs = Object.fromEntries(RAW.map((k) => [k, d[k]]));
       state.lastMeta = { business_name: d.business_name, sector: d.sector, period: d.period };
       state.lastResult = res;
@@ -392,19 +362,16 @@
     } finally { btn.disabled = false; btn.innerHTML = html; }
   });
 
-  const IND_DEF = [
-    { key: "debt_to_asset_ratio", label: "Debt-to-asset ratio", fmt: (v) => num(v, 2), min: 0, max: 1.2, better: "lower" },
-    { key: "roa", label: "Return on assets (ROA)", fmt: (v) => pct(v), min: -0.3, max: 0.3, better: "higher" },
-    { key: "expense_ratio", label: "Expense-to-revenue ratio", fmt: (v) => num(v, 2), min: 0, max: 1.5, better: "lower" },
-    { key: "profit_margin", label: "Profit margin", fmt: (v) => pct(v), min: -0.5, max: 0.5, better: "higher" },
-    { key: "cash_flow_to_debt", label: "Cash flow to debt", fmt: (v) => num(v, 2), min: -1, max: 2, better: "higher" },
-    { key: "asset_turnover", label: "Asset turnover", fmt: (v) => num(v, 2), min: 0, max: 3, better: "higher" },
-  ];
+  // Indicator bars: the scale of each ratio is its range in the training data
+  const indDefs = () => (state.model?.inputs || []).map((i) => ({
+    key: i.key, label: i.label, fmt: (v) => ratio(v), min: i.min, max: i.max, better: i.better,
+  }));
   const STATUS_WORD = { Low: "Good", Medium: "Watch", High: "Critical" };
 
   function renderResult(container, res, inputs, meta = {}) {
     const rec = res.recommendations, lvl = res.risk_level;
     const bm = res.benchmarks || state.model?.benchmarks || {};
+    const IND_DEF = indDefs();
     const scale = (d, v) => Math.max(0, Math.min(100, ((v - d.min) / (d.max - d.min)) * 100));
     const maxImpact = Math.max(...(res.contributions || []).map((c) => Math.abs(c.impact)), 0.01);
 
@@ -418,9 +385,9 @@
             <p>${esc(meta.business_name || "This business")}${meta.sector ? ` · ${esc(meta.sector)}` : ""}${meta.period ? ` · ${esc(meta.period)}` : ""}</p>
             <div class="meta-stats">
               <div><div class="ms-label">Health score</div><div class="ms-value tabular" data-up="${res.health_score}">0</div></div>
-              <div><div class="ms-label">Distress probability</div><div class="ms-value tabular">${pct(res.probability)}</div></div>
-              <div><div class="ms-label">Revenue</div><div class="ms-value tabular">${money(inputs.annual_revenue)}</div></div>
-              <div><div class="ms-label">Net profit</div><div class="ms-value tabular" style="color:${inputs.net_profit < 0 ? "var(--high-text)" : ""}">${money(inputs.net_profit)}</div></div>
+              <div><div class="ms-label">Risk score</div><div class="ms-value tabular">${score(res.probability)}/100</div></div>
+              <div><div class="ms-label">Debt ratio</div><div class="ms-value tabular">${ratio(inputs.debt_ratio)}</div></div>
+              <div><div class="ms-label">Net income / assets</div><div class="ms-value tabular">${ratio(inputs.net_income_to_assets)}</div></div>
             </div>
             <div class="no-print" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:18px">
               <button class="btn btn-outline btn-sm" data-act="print">Print / save report</button>
@@ -450,7 +417,7 @@
             <div class="card-title"><h3>Key financial indicators</h3><span class="hint">● = typical healthy business</span></div>
             <div class="indicator-list">
               ${IND_DEF.map((d) => {
-                const v = res.indicators[d.key], st = classify(d.key, v);
+                const v = res.indicators[d.key], st = res.status?.[d.key] || classify(d.key, v);
                 return `<div class="ind-row" data-tip="<b>${d.label}</b>This business: ${d.fmt(v)}<br>Healthy benchmark: ${bm[d.key] != null ? d.fmt(bm[d.key]) : "–"}<br>${d.better} is better">
                   <div class="ind-head"><span>${d.label}</span><span class="tabular">${d.fmt(v)} · <span style="color:var(--${st.toLowerCase()}-text);font-weight:650">${STATUS_WORD[st]}</span></span></div>
                   <div class="bar-track"><div class="bar-fill" style="background:${LEVEL_COLOR[st]}" data-w="${Math.max(2, scale(d, v))}%"></div>
@@ -465,14 +432,14 @@
               ${(res.contributions || []).slice(0, 8).map((c) => {
                 const w = (Math.abs(c.impact) / maxImpact) * 50;
                 const up = c.impact >= 0;
-                return `<div class="contrib-row" data-tip="<b>${esc(c.label)}</b>${up ? "Raises" : "Lowers"} the distress probability by ${pct(Math.abs(c.impact))} compared with a typical healthy business">
+                return `<div class="contrib-row" data-tip="<b>${esc(c.label)}</b>${up ? "Raises" : "Lowers"} the risk score by ${(Math.abs(c.impact) * 100).toFixed(1)} points compared with a typical healthy business">
                   <span class="c-label" title="${esc(c.label)}">${esc(c.label)}</span>
                   <div class="contrib-track"><div class="contrib-bar ${up ? "up" : "down"}" data-w="${w}%"></div></div>
                   <span class="c-val tabular" style="color:${up ? "var(--high-text)" : "var(--low-text)"}">${up ? "+" : "−"}${(Math.abs(c.impact) * 100).toFixed(1)}</span>
                 </div>`;
               }).join("")}
             </div>
-            <div class="contrib-legend"><span><i style="background:var(--high)"></i>Increases risk</span><span><i style="background:var(--low)"></i>Reduces risk</span><span>Values in percentage points</span></div>
+            <div class="contrib-legend"><span><i style="background:var(--high)"></i>Increases risk</span><span><i style="background:var(--low)"></i>Reduces risk</span><span>Values in risk-score points</span></div>
           </div>
         </div>
       </div>`;
@@ -489,7 +456,8 @@
 
   // ================================================================== SIMULATOR
   const sim = { base: null, meta: null, baseScore: null, initialised: false };
-  const SIM_RANGE = { annual_revenue: [-50, 50], operating_expenses: [-50, 50], total_debt: [-80, 50], total_assets: [-50, 50], cash_flow: [-100, 100], net_profit: [-100, 100] };
+  const simRange = (k) => { const i = inputInfo(k); return i ? [i.min, i.max] : [0, 1]; };
+  const clampTo = (k, v) => { const [lo, hi] = simRange(k); return Math.min(hi, Math.max(lo, v)); };
 
   function openInSimulator(inputs, meta) {
     closeModal();
@@ -499,15 +467,7 @@
   }
   function simValues() {
     const out = {};
-    RAW.forEach((k) => {
-      const pctChange = +$(`#sl-${k}`).value / 100;
-      const b = sim.base[k];
-      // percentage of the base value; for values near zero use a share of revenue
-      const ref = Math.abs(b) > 0 ? Math.abs(b) : Math.max(sim.base.annual_revenue * 0.1, 1);
-      out[k] = b + ref * pctChange;
-    });
-    out.total_assets = Math.max(out.total_assets, 1);
-    ["annual_revenue", "operating_expenses", "total_debt"].forEach((k) => { out[k] = Math.max(0, out[k]); });
+    RAW.forEach((k) => { out[k] = +$(`#sl-${k}`).value; });
     return out;
   }
   function initSimulator() {
@@ -515,13 +475,14 @@
     if (!sim.base) {
       const last = JSON.parse(localStorage.getItem("fs-last") || "null");
       if (last) { sim.base = last.inputs; sim.meta = last.meta; }
-      else { const { business_name, sector, period, ...rest } = PRESETS.warning; sim.base = rest; sim.meta = { business_name, sector }; }
+      else if (PRESETS.warning) { const { business_name, sector, period, ...rest } = PRESETS.warning; sim.base = rest; sim.meta = { business_name, sector }; }
+      else return;
     }
     $("#simBaseName").textContent = `Base: ${sim.meta?.business_name || "last assessment"}`;
     $("#sliders").innerHTML = RAW.map((k) => `
       <div class="slider-row">
-        <div class="slider-head"><span>${RAW_LABEL[k]}</span><span><span class="delta tabular" id="sd-${k}">0%</span> · <span class="tabular muted" id="sv-${k}">${money(sim.base[k])}</span></span></div>
-        <input type="range" id="sl-${k}" min="${SIM_RANGE[k][0]}" max="${SIM_RANGE[k][1]}" step="1" value="0" aria-label="${RAW_LABEL[k]} change">
+        <div class="slider-head"><span>${RAW_LABEL[k]}</span><span><span class="delta tabular" id="sd-${k}">no change</span> · <span class="tabular muted" id="sv-${k}">${ratio(sim.base[k])}</span></span></div>
+        <input type="range" id="sl-${k}" min="${simRange(k)[0]}" max="${simRange(k)[1]}" step="0.001" value="${clampTo(k, sim.base[k])}" aria-label="${RAW_LABEL[k]}">
       </div>`).join("") + `<div class="live-ratios" id="simRatios"></div>`;
     $$("#sliders input").forEach((s) => s.addEventListener("input", () => { updateSimLabels(); runSim(); }));
     sim.initialised = true;
@@ -532,22 +493,21 @@
   function updateSimLabels() {
     const v = simValues();
     RAW.forEach((k) => {
-      const p = +$(`#sl-${k}`).value;
-      $(`#sd-${k}`).textContent = `${p > 0 ? "+" : ""}${p}%`;
-      $(`#sd-${k}`).style.color = p === 0 ? "var(--navy)" : "";
-      $(`#sv-${k}`).textContent = money(v[k]);
+      const delta = v[k] - sim.base[k];
+      $(`#sd-${k}`).textContent = Math.abs(delta) < 0.0005 ? "no change" : `${delta > 0 ? "+" : "−"}${Math.abs(delta).toFixed(3)}`;
+      $(`#sd-${k}`).style.color = Math.abs(delta) < 0.0005 ? "var(--navy)" : "";
+      $(`#sv-${k}`).textContent = ratio(v[k]);
     });
-    const r = localRatios(v);
-    $("#simRatios").innerHTML = [
-      ["Debt-to-asset", "debt_to_asset_ratio", num(r.debt_to_asset_ratio, 2)], ["ROA", "roa", pct(r.roa)],
-      ["Expense ratio", "expense_ratio", num(r.expense_ratio, 2)], ["Profit margin", "profit_margin", pct(r.profit_margin)],
-    ].map(([l, k, f]) => `<div class="ratio-box"><div class="r-label">${l}</div><div class="r-value tabular" style="color:var(--${(r[k] == null ? "Low" : classify(k, r[k])).toLowerCase()}-text)">${f}</div></div>`).join("");
+    $("#simRatios").innerHTML = RAW.map((k) => {
+      const st = classify(k, v[k]);
+      return `<div class="ratio-box"><div class="r-label">${RAW_LABEL[k]}</div><div class="r-value tabular" style="color:var(--${st.toLowerCase()}-text)">${LIVE_WORD[st]}</div></div>`;
+    }).join("");
   }
   const runSim = debounce(async (isBase = false) => {
     try {
-      const res = await api("/api/predict?save=false", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(simValues()) });
+      const res = await api("/api/predict?save=false", { method: "POST", body: simValues() });
       if (isBase || sim.baseScore == null) {
-        const baseRes = isBase ? res : await api("/api/predict?save=false", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(sim.base) });
+        const baseRes = isBase ? res : await api("/api/predict?save=false", { method: "POST", body: sim.base });
         sim.baseScore = baseRes.health_score; sim.baseLevel = baseRes.risk_level;
       }
       $("#simGauge").innerHTML = gaugeSVG(res.probability, res.risk_level);
@@ -563,7 +523,7 @@
         ${res.recommendations.alerts.slice(0, 3).map((a) => `<div class="alert-item ${a.severity}">${ICON.alert}<div><strong>${esc(a.indicator)}</strong>${esc(a.message)}</div></div>`).join("") || `<div class="alert-item strength">${ICON.check}<div><strong>No warning signs</strong>All key indicators are in a healthy range in this scenario.</div></div>`}`;
     } catch (e) { toast(e.message, "error"); }
   }, 250);
-  $("#simReset").addEventListener("click", () => { $$("#sliders input").forEach((s) => { s.value = 0; }); updateSimLabels(); runSim(); });
+  $("#simReset").addEventListener("click", () => { RAW.forEach((k) => { $(`#sl-${k}`).value = clampTo(k, sim.base[k]); }); updateSimLabels(); runSim(); });
   $("#simLoadLast").addEventListener("click", () => {
     const last = JSON.parse(localStorage.getItem("fs-last") || "null");
     if (!last) return toast("No assessment yet. Run one on the Risk Assessment page first.", "error");
@@ -580,9 +540,10 @@
   async function uploadCsv(file) {
     if (!file.name.toLowerCase().endsWith(".csv")) return toast("Please choose a .csv file.", "error");
     $("#dzTitle").innerHTML = `<span class="spinner dark" style="display:inline-block;vertical-align:-3px;margin-right:8px"></span>Analysing ${esc(file.name)}…`;
-    const fd = new FormData(); fd.append("file", file);
     try {
-      const res = await api(`/api/predict/batch?save=${$("#batchSave").checked}`, { method: "POST", body: fd });
+      if (file.size > 10 * 1024 * 1024) throw new Error("File too large (maximum 10 MB).");
+      const content = await file.text();
+      const res = await api(`/api/predict/batch?save=${$("#batchSave").checked}`, { method: "POST", body: { filename: file.name, content } });
       renderBatch(res, file.name);
       toast(`${res.processed} businesses analysed`);
     } catch (e) { toast(e.message, "error"); $("#batchResult").innerHTML = ""; }
@@ -600,12 +561,12 @@
       <div class="card mt-20">
         <div class="card-title"><h3>Results (highest risk first)</h3><button class="btn btn-outline btn-sm" id="batchExport">Export results</button></div>
         <div class="table-wrap"><table>
-          <thead><tr><th>Business</th><th>Sector</th><th>Risk level</th><th class="num">Distress prob.</th><th>Health score</th><th class="num">Debt/assets</th><th class="num">ROA</th><th>Main warning</th></tr></thead>
+          <thead><tr><th>Business</th><th>Sector</th><th>Risk level</th><th class="num">Risk score</th><th>Health score</th><th class="num">Debt ratio</th><th class="num">Net income / assets</th><th>Main warning</th></tr></thead>
           <tbody>${[...res.results].sort((a, b) => b.probability - a.probability).map((r, i) => `
             <tr style="animation-delay:${Math.min(i, 20) * 25}ms" ${r.id ? `data-id="${r.id}" class="clickable"` : ""}>
               <td><strong>${esc(r.business_name)}</strong></td><td>${esc(r.sector || "–")}</td><td>${badge(r.risk_level)}</td>
-              <td class="num tabular">${pct(r.probability)}</td><td>${scoreBar(r.health_score, r.risk_level)}</td>
-              <td class="num tabular">${num(r.indicators.debt_to_asset_ratio, 2)}</td><td class="num tabular">${pct(r.indicators.roa)}</td>
+              <td class="num tabular">${score(r.probability)}</td><td>${scoreBar(r.health_score, r.risk_level)}</td>
+              <td class="num tabular">${ratio(r.indicators.debt_ratio)}</td><td class="num tabular">${ratio(r.indicators.net_income_to_assets)}</td>
               <td style="white-space:normal;min-width:260px;font-size:12.5px" class="muted">${esc(r.top_alert || "No warning signs")}</td>
             </tr>`).join("")}</tbody>
         </table></div>
@@ -613,10 +574,18 @@
     $$("#batchResult [data-up]").forEach((el) => countUp(el, +el.dataset.up));
     $$("#batchResult tr[data-id]").forEach((tr) => { tr.style.cursor = "pointer"; tr.addEventListener("click", () => openDetail(+tr.dataset.id)); });
     $("#batchExport").addEventListener("click", () => downloadCsv("finsight_batch_results.csv",
-      ["business_name", "sector", "risk_level", "probability", "health_score", "debt_to_asset_ratio", "roa", "top_alert"],
-      res.results.map((r) => [r.business_name, r.sector, r.risk_level, r.probability, r.health_score, r.indicators.debt_to_asset_ratio, r.indicators.roa, r.top_alert])));
+      ["business_name", "sector", "risk_level", "risk_score", "health_score", ...RAW, "top_alert"],
+      res.results.map((r) => [r.business_name, r.sector, r.risk_level, r.probability, r.health_score, ...RAW.map((k) => r.indicators[k]), r.top_alert])));
   }
   const scoreBar = (s, l) => `<span class="score-bar"><span class="mini"><i style="width:${s}%;background:${LEVEL_COLOR[l]}"></i></span><span class="tabular">${num(s, 1)}</span></span>`;
+
+  $("#tplBtn").addEventListener("click", async () => {
+    try {
+      const t = await api("/api/template.csv");
+      const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([t.csv], { type: "text/csv" })), download: "finsight_template.csv" });
+      document.body.appendChild(a); a.click(); a.remove();
+    } catch (e) { toast(e.message, "error"); }
+  });
 
   function downloadCsv(filename, headers, rows) {
     const q = (v) => { const s = String(v ?? ""); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
@@ -636,13 +605,13 @@
       state.history = rows;
       $("#histTable").innerHTML = rows.length ? `
         <div class="table-wrap"><table>
-          <thead><tr><th>Business</th><th>Sector</th><th>Period</th><th>Date</th><th>Risk level</th><th>Health score</th><th class="num">Revenue</th><th class="num">Net profit</th><th></th></tr></thead>
+          <thead><tr><th>Business</th><th>Sector</th><th>Period</th><th>Date</th><th>Risk level</th><th>Health score</th><th class="num">Debt ratio</th><th class="num">Net income / assets</th><th></th></tr></thead>
           <tbody>${rows.map((r, i) => `
             <tr style="animation-delay:${Math.min(i, 20) * 25}ms">
               <td><strong>${esc(r.business_name)}</strong></td><td>${esc(r.sector || "–")}</td><td>${esc(r.period || "–")}</td>
               <td class="muted">${fmtDate(r.created_at)}</td><td>${badge(r.risk_level)}</td><td>${scoreBar(r.health_score, r.risk_level)}</td>
-              <td class="num tabular">${money(r.inputs.annual_revenue)}</td>
-              <td class="num tabular" style="color:${r.inputs.net_profit < 0 ? "var(--high-text)" : ""}">${money(r.inputs.net_profit)}</td>
+              <td class="num tabular">${ratio(r.inputs.debt_ratio)}</td>
+              <td class="num tabular">${ratio(r.inputs.net_income_to_assets)}</td>
               <td style="text-align:right"><button class="btn btn-ghost btn-sm" data-view="${r.id}">View</button><button class="btn btn-ghost btn-sm" data-del="${r.id}" aria-label="Delete" style="color:var(--high-text)">Delete</button></td>
             </tr>`).join("")}</tbody>
         </table></div>
@@ -666,7 +635,7 @@
   $("#histExport").addEventListener("click", () => {
     if (!state.history.length) return toast("Nothing to export.", "error");
     downloadCsv("finsight_history.csv",
-      ["id", "created_at", "business_name", "sector", "period", "risk_level", "probability", "health_score", ...RAW],
+      ["id", "created_at", "business_name", "sector", "period", "risk_level", "risk_score", "health_score", ...RAW],
       state.history.map((r) => [r.id, r.created_at, r.business_name, r.sector, r.period, r.risk_level, r.probability, r.health_score, ...RAW.map((k) => r.inputs[k])]));
   });
 
@@ -697,18 +666,18 @@
       state.model = await api("/api/model");
       const m = state.model.metrics, t = state.model.thresholds;
       const [[tn, fp], [fn, tp]] = m.confusion_matrix;
-      const cmCell = (v, good, lbl) => `<div class="cell" style="background:${good ? "rgba(18,58,99,.85)" : "rgba(18,58,99,.12)"};color:${good ? "#fff" : "var(--navy)"}">${v}<small>${lbl}</small></div>`;
+      const cmCell = (v, good, lbl) => `<div class="cell" style="background:${good ? tint(.85) : tint(.12)};color:${good ? "#fff" : "var(--navy)"}">${v}<small>${lbl}</small></div>`;
       el.innerHTML = `
-        ${m.synthetic ? `<div class="notice">${ICON.info}<div><strong>Demo model trained on synthetic data.</strong> No labelled dataset was found in <code>data/raw/</code>, so the model was trained on ${m.n_samples.toLocaleString()} simulated businesses. Add a real dataset (with a <code>distressed</code>/<code>bankrupt</code> column) and run <code>python train_model.py</code> to retrain on real data.</div></div>` : ""}
+        <div class="notice">${ICON.info}<div><strong>Trained on real data:</strong> ${m.n_samples.toLocaleString()} Taiwanese listed companies (1999–2009), ${pct(m.distress_rate)} of which went bankrupt. ${esc(state.model.disclaimer)}</div></div>
         <div class="grid grid-4 stagger">
           <div class="card kpi navy"><div class="kpi-label">Selected model</div><div class="kpi-value" style="font-size:21px">${esc(m.model_name)}</div><div class="kpi-sub">Trained ${fmtDate(m.trained_at)}</div></div>
-          <div class="card kpi"><div class="kpi-label">Accuracy</div><div class="kpi-value tabular" data-up="${m.accuracy * 100}">0</div><div class="kpi-sub">Correct predictions on test set</div></div>
-          <div class="card kpi"><div class="kpi-label">ROC AUC</div><div class="kpi-value tabular">${num(m.roc_auc, 3)}</div><div class="kpi-sub">1.0 = perfect separation</div></div>
-          <div class="card kpi"><div class="kpi-label">Recall (distress caught)</div><div class="kpi-value tabular" data-up="${m.recall * 100}">0</div><div class="kpi-sub">Precision ${pct(m.precision)} · F1 ${num(m.f1, 3)}</div></div>
+          <div class="card kpi"><div class="kpi-label">Recall (failures caught)</div><div class="kpi-value tabular" data-up="${m.recall * 100}">0</div><div class="kpi-sub">Rated Medium or High · test set</div></div>
+          <div class="card kpi"><div class="kpi-label">ROC AUC</div><div class="kpi-value tabular">${num(m.roc_auc, 3)}</div><div class="kpi-sub">1.0 = perfect separation · test set</div></div>
+          <div class="card kpi"><div class="kpi-label">Accuracy</div><div class="kpi-value tabular" data-up="${m.accuracy * 100}">0</div><div class="kpi-sub">Precision ${pct(m.precision)} · F1 ${num(m.f1, 3)}. Low on purpose: a false alarm costs less than a missed failure</div></div>
         </div>
         <div class="grid grid-2 mt-20">
           <div class="card">
-            <div class="card-title"><h3>Most important financial indicators</h3><span class="hint">Permutation importance (AUC drop)</span></div>
+            <div class="card-title"><h3>Most important financial indicators</h3><span class="hint">Size of each ratio's weight</span></div>
             <div class="hbar" id="impBars"></div>
           </div>
           <div class="card">
@@ -719,33 +688,33 @@
         <div class="grid grid-3 mt-20">
           <div class="card">
             <div class="card-title"><h3>Risk level thresholds</h3></div>
-            <p class="muted" style="font-size:13.5px">The model outputs a distress probability, which is mapped to a risk level:</p>
+            <p class="muted" style="font-size:13.5px">The model gives a risk score from 0 to 100, which is mapped to a risk level:</p>
             <div class="threshold-bar">
               <div style="flex:${t.medium};background:var(--low)">Low</div>
               <div class="t-medium" style="flex:${t.high - t.medium};background:var(--medium)">Medium</div>
               <div style="flex:${1 - t.high};background:var(--high)">High</div>
             </div>
-            <div class="threshold-scale"><span>0%</span><span>${pct(t.medium, 0)}</span><span>${pct(t.high, 0)}</span><span>100%</span></div>
+            <div class="threshold-scale"><span>0</span><span>${score(t.medium)}</span><span>${score(t.high)}</span><span>100</span></div>
           </div>
           <div class="card">
             <div class="card-title"><h3>Confusion matrix</h3><span class="hint">${m.n_test} test businesses</span></div>
             <div class="cm">
-              <span></span><span class="cm-h">Predicted healthy</span><span class="cm-h">Predicted distressed</span>
-              <span class="cm-side">Actually healthy</span>${cmCell(tn, true, "correct")}${cmCell(fp, false, "false alarm")}
-              <span class="cm-side">Actually distressed</span>${cmCell(fn, false, "missed")}${cmCell(tp, true, "caught")}
+              <span></span><span class="cm-h">Rated Low</span><span class="cm-h">Rated Medium / High</span>
+              <span class="cm-side">Survived</span>${cmCell(tn, true, "correct")}${cmCell(fp, false, "false alarm")}
+              <span class="cm-side">Went bankrupt</span>${cmCell(fn, false, "missed")}${cmCell(tp, true, "caught")}
             </div>
           </div>
           <div class="card">
-            <div class="card-title"><h3>Model comparison</h3><span class="hint">5-fold CV ROC AUC</span></div>
+            <div class="card-title"><h3>Model comparison</h3><span class="hint">Cross-validated ROC AUC</span></div>
             <div class="hbar" id="cmpBars"></div>
-            <p class="muted" style="font-size:12.5px;margin-top:14px">Dataset: ${m.n_samples.toLocaleString()} businesses · ${pct(m.distress_rate)} distressed · ${m.n_train.toLocaleString()} train / ${m.n_test.toLocaleString()} test</p>
+            <p class="muted" style="font-size:12.5px;margin-top:14px">Number of inputs in brackets. Dataset: ${m.n_samples.toLocaleString()} companies · ${pct(m.distress_rate)} bankrupt · ${m.n_train.toLocaleString()} train / ${m.n_test.toLocaleString()} test</p>
           </div>
         </div>`;
       $$("#modelContent [data-up]").forEach((x) => countUp(x, +x.dataset.up, { decimals: 1, suffix: "%" }));
       hbars($("#impBars"), m.feature_importance.map((f) => ({ label: f.label, value: f.importance })), { fmt: (v) => num(v, 3) });
       const best = m.model_name;
       hbars($("#cmpBars"), Object.entries(m.model_comparison).map(([k, v]) => ({ label: k, value: v })),
-        { max: 1, fmt: (v) => num(v, 3), color: (r) => (r.label === best ? NAVY : "rgba(18,58,99,.35)") });
+        { max: 1, fmt: (v) => num(v, 3), color: (r) => (r.label === best ? NAVY : tint(.35)) });
       rocChart($("#rocChart"), m.roc_curve);
     } catch (e) { el.innerHTML = `<div class="card empty-state"><h3>Model unavailable</h3><p>${esc(e.message)}</p></div>`; }
   }
@@ -757,8 +726,8 @@
     el.innerHTML = `
       <svg viewBox="0 0 ${S} ${S}" style="max-width:340px;margin:0 auto" role="img" aria-label="ROC curve">
         ${[0, .25, .5, .75, 1].map((t) => `<line class="grid-line" x1="${x(0)}" x2="${x(1)}" y1="${y(t)}" y2="${y(t)}"/><text class="axis-text" x="${m - 6}" y="${y(t) + 4}" text-anchor="end">${t}</text><text class="axis-text" x="${x(t)}" y="${S - 10}" text-anchor="middle">${t}</text>`).join("")}
-        <line x1="${x(0)}" y1="${y(0)}" x2="${x(1)}" y2="${y(1)}" stroke="rgba(18,58,99,.3)" stroke-dasharray="4 4"/>
-        <path d="${d} L${x(1)},${y(0)} L${x(0)},${y(0)} Z" fill="rgba(18,58,99,.08)"/>
+        <line x1="${x(0)}" y1="${y(0)}" x2="${x(1)}" y2="${y(1)}" stroke="${tint(.3)}" stroke-dasharray="4 4"/>
+        <path d="${d} L${x(1)},${y(0)} L${x(0)},${y(0)} Z" fill="${tint(.08)}"/>
         <path d="${d}" fill="none" stroke="${NAVY}" stroke-width="2" stroke-linejoin="round" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1">
           <animate attributeName="stroke-dashoffset" from="1" to="0" dur="1.4s" fill="freeze"/></path>
         <text class="axis-text" x="${x(0.5)}" y="${S + 4}" text-anchor="middle">False positive rate</text>
@@ -769,6 +738,7 @@
   // ------------------------------------------------------------------ boot
   (async () => {
     await checkHealth();
+    paintFieldHelp();
     const last = JSON.parse(localStorage.getItem("fs-last") || "null");
     if (last) { state.lastInputs = last.inputs; state.lastMeta = last.meta; }
     route();

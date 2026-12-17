@@ -1,0 +1,42 @@
+# FinSight AI: backend image (model API + database connection)
+#
+# Build:  docker build -f Dockerfile.api -t finsight-model-api .
+# Run:    docker run -p 8000:8000 finsight-model-api                      (SQLite inside the container)
+#         docker run -p 8000:8000 -e DATABASE_URL=postgresql://... finsight-model-api   (PostgreSQL)
+# Docs:   http://localhost:8000/docs
+#
+# The model is trained while the image is built, so the model file always matches the
+# scikit-learn version inside the image and the container starts in about a second.
+
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PORT=8000
+
+WORKDIR /srv
+
+COPY requirements-api.txt .
+RUN pip install -r requirements-api.txt
+
+# Only what the model API needs
+COPY app/__init__.py app/risk_api.py app/database.py app/
+COPY app/services/risk_model.py app/services/recommendations.py app/services/
+COPY train_risk_model.py .
+COPY data/processed/data_clean.csv data/processed/
+
+# Train the model and check it loads
+RUN python train_risk_model.py \
+    && python -c "from app.services.risk_model import RiskModel; RiskModel.load(retrain_if_needed=False)"
+
+# Run as a non-root user
+RUN useradd --create-home --uid 10001 finsight && chown -R finsight /srv
+USER finsight
+
+EXPOSE 8000
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+    CMD python -c "import os, urllib.request; urllib.request.urlopen(f'http://127.0.0.1:{os.environ[\"PORT\"]}/health', timeout=4)"
+
+# PORT can be overridden by the hosting platform (Render, Railway, Azure...)
+CMD ["sh", "-c", "uvicorn app.risk_api:app --host 0.0.0.0 --port ${PORT}"]

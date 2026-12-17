@@ -1,0 +1,7 @@
+# For development: the app (with its embedded backend), the separate API server, notebooks and tests.
+#   pip install -r requirements-dev.txt
+-r requirements.txt
+uvicorn[standard]>=0.30
+matplotlib>=3.8
+ipykernel>=6.29
+pytest>=8.0

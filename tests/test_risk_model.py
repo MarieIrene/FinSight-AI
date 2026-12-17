@@ -23,6 +23,7 @@ def test_scores_match_the_notebook(model):
 def test_examples_get_the_expected_level(model):
     examples = model.bundle["examples"]
     assert model.assess(examples["Typical healthy company"])["risk_level"] == "Low"
+    assert model.assess(examples["Company to watch (medium risk)"])["risk_level"] == "Medium"
     assert model.assess(examples["Typical company that went bankrupt"])["risk_level"] == "High"
 
 
@@ -51,7 +52,7 @@ def test_accepts_dataset_column_names(model):
 def test_batch_predict(model):
     df = model.template()
     out = model.predict(df)
-    assert list(out["risk_level"]) == ["Low", "High"]
+    assert list(out["risk_level"]) == ["Low", "Medium", "High"]
     assert {"risk_score", "risk_level", "warning_signs", "out_of_range"} <= set(out.columns)
     assert list(out["business_name"]) == list(df["business_name"])
 
@@ -76,3 +77,24 @@ def test_reload_uses_saved_file(model, tmp_path):
     first = RiskModel.load(path)
     second = RiskModel.load(path, retrain_if_needed=False)
     assert first.bundle["trained_at"] == second.bundle["trained_at"]
+
+
+def test_model_comparison_in_info(model):
+    comparison = model.info()["model_comparison"]
+    chosen = [m for m in comparison if m["chosen"]]
+    assert len(chosen) == 1 and chosen[0]["inputs"] == 4
+
+
+def test_report_has_recommendations_and_impacts(model):
+    high = model.assess(model.bundle["examples"]["Typical company that went bankrupt"])
+    rec = high["recommendations"]
+    assert rec["headline"].startswith("High risk")
+    titles = [a["title"] for a in rec["actions"]]
+    assert titles[0].startswith("This week") and len(titles) == 6          # ordered rescue plan
+    assert rec["actions"][0]["priority"] == "Critical"
+    assert {a["key"] for a in rec["alerts"]} == {r["key"] for r in high["ratios"] if r["is_warning"]}
+    assert high["ratios"][0]["impact"] > 0                                 # biggest driver raises the risk
+
+    low = model.assess(model.bundle["examples"]["Typical healthy company"])
+    assert low["recommendations"]["headline"] == "Your business is financially healthy"
+    assert all(abs(r["impact"]) < 0.2 for r in low["ratios"])
