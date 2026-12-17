@@ -80,10 +80,17 @@ class DashboardAdapter:
         if self._model is None:
             info = self.api.model_info()
             test = info["metrics"]["test"]
+            # Early warning (Medium or High) on the test companies: how many failures get a warning
             cm = test["alert_confusion_matrix"]
             tn, fp, fn, tp = cm["correct_all_clear"], cm["false_alarms"], cm["missed_failures"], cm["caught_failures"]
-            precision = tp / (tp + fp) if tp + fp else 0.0
-            recall = tp / (tp + fn) if tp + fn else 0.0
+            warning_recall = tp / (tp + fn) if tp + fn else 0.0
+            # Prediction of failure (High) on the test companies: accuracy, precision, recall, F1
+            high, n_test, n_bankrupt = test["levels"]["High"], test["companies"], test["bankrupt"]
+            h_tp, h_fp = high["bankrupt"], high["companies"] - high["bankrupt"]
+            h_fn = n_bankrupt - h_tp
+            h_tn = n_test - h_tp - h_fp - h_fn
+            precision = h_tp / (h_tp + h_fp) if h_tp + h_fp else 0.0
+            recall_high = h_tp / (h_tp + h_fn) if h_tp + h_fn else 0.0
             examples = info["examples"]
             n_samples = test["companies"] + test["train_companies"]
             self._model = {
@@ -101,10 +108,13 @@ class DashboardAdapter:
                     "synthetic": False,
                     "roc_auc": test["roc_auc"],
                     "cv_roc_auc": info["metrics"]["cross_validation"]["roc_auc"]["mean"],
-                    "accuracy": (tn + tp) / (tn + fp + fn + tp),
+                    "accuracy": (h_tn + h_tp) / n_test,           # High = predicted failure
                     "precision": precision,
-                    "recall": recall,
-                    "f1": 2 * precision * recall / (precision + recall) if precision + recall else 0.0,
+                    "recall_high": recall_high,
+                    "f1": 2 * precision * recall_high / (precision + recall_high) if precision + recall_high else 0.0,
+                    "recall": warning_recall,                     # failures rated Medium or High
+                    "caught_high": h_tp,
+                    "n_bankrupt_test": n_bankrupt,
                     "confusion_matrix": [[tn, fp], [fn, tp]],
                     "feature_importance": sorted(
                         [{"label": i["label"], "importance": abs(i["weight"])} for i in info["inputs"]],

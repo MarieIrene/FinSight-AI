@@ -37,6 +37,7 @@ def test_frontend_files_present():
         assert (FRONTEND / name).exists(), name
     html = (FRONTEND / "index.html").read_text(encoding="utf-8")
     assert '<script src="bridge.js' in html and 'href="styles.css' in html and 'href="overrides.css' in html
+    assert html.count('id="donut"') == 1 and html.index('id="donut"') > html.index('id="page-assess"')  # on Risk Assessment
     for key in ("net_income_to_assets", "debt_ratio", "cash_flow_to_assets", "asset_turnover"):
         assert f'name="{key}"' in html
 
@@ -49,7 +50,9 @@ def test_health_and_model(adapter):
     assert set(m["presets"]) == {"healthy", "warning", "distressed"}
     assert [i["key"] for i in m["inputs"]] == ["net_income_to_assets", "debt_ratio", "cash_flow_to_assets", "asset_turnover"]
     metrics = m["metrics"]
-    assert metrics["recall"] == pytest.approx(42 / 44)
+    assert metrics["recall"] == pytest.approx(42 / 44)            # warned (Medium or High)
+    assert metrics["accuracy"] == pytest.approx(1262 / 1364)       # High = predicted failure: 92.5%
+    assert metrics["caught_high"] == 32
     assert len(metrics["roc_curve"]["fpr"]) == len(metrics["roc_curve"]["tpr"]) > 10
     assert metrics["n_samples"] == 6819 and not metrics["synthetic"]
 

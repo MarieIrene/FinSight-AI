@@ -63,6 +63,16 @@ LEVEL_GUIDANCE = {
     },
 }
 
+# "How soon?" The training data has no dates (no year for the accounts, no bankruptcy date), so the
+# time to failure cannot be estimated. Say so plainly, and say what the level means for timing instead.
+TIMING = {
+    "Low": "How soon? No warning signs now. Ratios can change quickly, so re-assess every quarter with new figures.",
+    "Medium": "How soon? FinSight cannot estimate when a business might fail: its training data has no dates. "
+              "Treat this as a warning to act within the next few weeks, and re-assess every month.",
+    "High": "How soon? FinSight cannot estimate when a business might fail: its training data has no dates. "
+            "Companies with this profile did go bankrupt, so treat it as urgent and start the plan below this week.",
+}
+
 # Per-ratio messages, used when the model says a ratio pushes the risk up (alert) or down (strength).
 RATIO_ALERT = {
     "net_income_to_assets": "Profit after interest is low for the size of the business. Review prices and the biggest costs, and check how much of the profit goes to interest.",
@@ -99,6 +109,7 @@ def build_recommendations(level: str, ratios: list[dict]) -> dict:
     return {
         "headline": guide["headline"],
         "summary": guide["summary"],
+        "timing": TIMING[level],
         "actions": [{"title": t, "detail": d, "priority": p} for t, d, p in guide["actions"]],
         "alerts": alerts,
         "strengths": strengths,

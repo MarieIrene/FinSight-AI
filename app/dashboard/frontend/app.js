@@ -94,7 +94,7 @@
   // ------------------------------------------------------------------ router
   const PAGES = {
     dashboard: ["Dashboard", "Overview of all business assessments", loadDashboard],
-    assess: ["Risk Assessment", "Predict a business's financial distress risk", null],
+    assess: ["Risk Assessment", "Predict a business's financial distress risk", loadDistribution],
     simulator: ["What-If Simulator", "Test scenarios before you act", initSimulator],
     batch: ["Batch Analysis", "Screen many businesses from a CSV file", null],
     history: ["Assessment History", "All saved assessments", loadHistory],
@@ -109,7 +109,7 @@
     $("#pageTitle").textContent = title;
     $("#pageCrumb").textContent = crumb;
     document.body.classList.remove("nav-open");
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    ($(".main") || window).scrollTo({ top: 0, behavior: "smooth" });   // the main area is the scroll container
     if (loader) loader();
   }
   window.addEventListener("hashchange", route);
@@ -262,8 +262,6 @@
         countUp($("#kpiAcc"), state.model.metrics.accuracy * 100, { decimals: 1, suffix: "%" });
         $("#kpiAccSub").textContent = `ROC AUC ${num(state.model.metrics.roc_auc, 3)} · ${state.model.model_name}`;
       }
-      donut($("#donut"), s.distribution);
-      $("#distHint").textContent = `${s.total} total`;
       lineChart($("#trendChart"), s.trend.map((t) => ({
         label: new Date(t.date).toLocaleDateString(undefined, { month: "short", day: "numeric" }),
         value: t.avg_score, extra: `${t.count} assessment${t.count > 1 ? "s" : ""}`,
@@ -281,6 +279,19 @@
         label: x.sector, value: x.avg_score, display: `${x.count}`,
         tip: `<b>${esc(x.sector)}</b>${x.count} assessed · avg health ${x.avg_score}`,
       })), { max: 100 });
+    } catch (e) { toast(e.message, "error"); }
+  }
+
+  // Risk distribution of all assessed businesses (on the Risk Assessment page, next to the form)
+  async function loadDistribution(current) {
+    try {
+      const s = await api("/api/stats");
+      donut($("#donut"), s.distribution);
+      $("#distHint").textContent = `All assessed businesses · ${s.total}`;
+      const others = current ? s.distribution[current] - 1 : 0;
+      $("#distNote").textContent = !current ? "Where assessed businesses fall. Each new assessment is added."
+        : s.total <= 1 ? "This is the first business assessed. Each new assessment is added here."
+        : `This business is ${LEVEL_TEXT[current].toLowerCase()}, like ${others} of the other ${s.total - 1} businesses assessed so far.`;
     } catch (e) { toast(e.message, "error"); }
   }
 
@@ -355,6 +366,7 @@
       localStorage.setItem("fs-last", JSON.stringify({ inputs: state.lastInputs, meta: state.lastMeta, result: res }));
       renderResult($("#resultArea"), res, state.lastInputs, state.lastMeta);
       toast(`Assessment saved – ${LEVEL_TEXT[res.risk_level]}`);
+      loadDistribution(res.risk_level);
       if (window.innerWidth < 1200) $("#resultArea").scrollIntoView({ behavior: "smooth" });
     } catch (err) {
       $("#resultArea").innerHTML = "";
@@ -402,6 +414,7 @@
             <div class="rb-icon">${ICON[lvl].replace("<svg", '<svg width="20" height="20"')}</div>
             <div><h4>${esc(rec.headline)}</h4><p>${esc(rec.summary)}</p></div>
           </div>
+          ${rec.timing ? `<div class="notice">${ICON.info}<div>${esc(rec.timing)}</div></div>` : ""}
           ${rec.alerts.length ? `<h4 style="font-size:14px;color:var(--navy);margin:4px 0 10px">Warning signs found in your figures</h4>
             ${rec.alerts.map((a) => `<div class="alert-item ${a.severity}">${ICON.alert}<div><strong>${esc(a.indicator)}</strong>${esc(a.message)}</div></div>`).join("")}` : ""}
           <h4 style="font-size:14px;color:var(--navy);margin:16px 0 10px">Action plan</h4>
@@ -673,7 +686,7 @@
           <div class="card kpi navy"><div class="kpi-label">Selected model</div><div class="kpi-value" style="font-size:21px">${esc(m.model_name)}</div><div class="kpi-sub">Trained ${fmtDate(m.trained_at)}</div></div>
           <div class="card kpi"><div class="kpi-label">Recall (failures caught)</div><div class="kpi-value tabular" data-up="${m.recall * 100}">0</div><div class="kpi-sub">Rated Medium or High · test set</div></div>
           <div class="card kpi"><div class="kpi-label">ROC AUC</div><div class="kpi-value tabular">${num(m.roc_auc, 3)}</div><div class="kpi-sub">1.0 = perfect separation · test set</div></div>
-          <div class="card kpi"><div class="kpi-label">Accuracy</div><div class="kpi-value tabular" data-up="${m.accuracy * 100}">0</div><div class="kpi-sub">Precision ${pct(m.precision)} · F1 ${num(m.f1, 3)}. Low on purpose: a false alarm costs less than a missed failure</div></div>
+          <div class="card kpi"><div class="kpi-label">Accuracy</div><div class="kpi-value tabular" data-up="${m.accuracy * 100}">0</div><div class="kpi-sub">High risk = predicted failure · test set. ${m.caught_high} of ${m.n_bankrupt_test} failures rated High · precision ${pct(m.precision)}</div></div>
         </div>
         <div class="grid grid-2 mt-20">
           <div class="card">

@@ -6,8 +6,8 @@
   <title>FinSight AI — Business Failure Early Warning System</title>
   <meta name="description" content="AI-powered early warning system that predicts business financial distress risk.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23123A63'/%3E%3Cpath d='M7 22l6-6 4 4 8-9' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="styles.css?v=2026121704">
-  <link rel="stylesheet" href="overrides.css?v=2026121704">
+  <link rel="stylesheet" href="styles.css?v=2026121708">
+  <link rel="stylesheet" href="overrides.css?v=2026121708">
 </head>
 <body>
   <!-- ============================== SIDEBAR -->
@@ -98,19 +98,15 @@
             <div class="chart" id="trendChart"></div>
           </div>
           <div class="card">
-            <div class="card-title"><h3>Risk distribution</h3><span class="hint" id="distHint"></span></div>
-            <div class="donut-wrap" id="donut"></div>
+            <div class="card-title"><h3>Assessments by sector</h3><span class="hint">Count · bar = avg health score</span></div>
+            <div class="hbar" id="sectorBars"></div>
           </div>
         </div>
 
-        <div class="grid grid-main mt-20">
+        <div class="grid mt-20">
           <div class="card">
             <div class="card-title"><h3>Recent assessments</h3><a href="#history" class="btn btn-ghost btn-sm">View all</a></div>
             <div class="recent-list" id="recentList"></div>
-          </div>
-          <div class="card">
-            <div class="card-title"><h3>Assessments by sector</h3><span class="hint">Count · bar = avg health score</span></div>
-            <div class="hbar" id="sectorBars"></div>
           </div>
         </div>
       </section>
@@ -124,6 +120,7 @@
           </div>
         </div>
         <div class="grid grid-form">
+          <div class="grid" style="gap:20px;align-content:start">
           <div class="card" id="assess-form-card">
             <div class="card-title"><h3>Financial information</h3></div>
             <div class="presets">
@@ -186,6 +183,12 @@
               </button>
               <button type="reset" class="btn btn-ghost btn-block" style="margin-top:8px">Clear form</button>
             </form>
+          </div>
+          <div class="card">
+            <div class="card-title"><h3>Risk distribution</h3><span class="hint" id="distHint">All assessed businesses</span></div>
+            <div class="donut-wrap" id="donut"></div>
+            <p class="muted" id="distNote" style="font-size:12.5px;margin-top:14px;text-align:center"></p>
+          </div>
           </div>
 
           <div id="resultArea">
@@ -307,7 +310,7 @@
 
   <div class="tooltip" id="tooltip"></div>
   <div class="toasts" id="toasts"></div>
-  <script src="bridge.js?v=2026121704"></script>
-  <script src="app.js?v=2026121704"></script>
+  <script src="bridge.js?v=2026121708"></script>
+  <script src="app.js?v=2026121708"></script>
 </body>
 </html>
