@@ -1,12 +1,5 @@
-fastapi
-uvicorn[standard]
-python-multipart
-pandas
-numpy
-scikit-learn
-joblib
-pytest
-httpx
-streamlit
-matplotlib
-seaborn
+# Dashboard (Streamlit Community Cloud installs this file).
+# The dashboard talks to the backend API through app/client.py; the model and database live in the backend.
+streamlit>=1.40
+pandas>=2.2
+requests>=2.31

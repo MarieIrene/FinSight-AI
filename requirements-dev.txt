@@ -1,0 +1,8 @@
+# For development: the app, the optional API, the notebooks and the tests.
+#   pip install -r requirements-dev.txt
+-r requirements.txt
+-r requirements-api.txt
+matplotlib>=3.8
+ipykernel>=6.29
+pytest>=8.0
+httpx>=0.27

@@ -10,9 +10,6 @@ venv/
 
 # Data and generated artifacts
 data/raw/*
-!data/raw/.gitkeep
-data/external/*
-!data/external/.gitkeep
 artifacts/**
 !artifacts/**/.gitkeep
 

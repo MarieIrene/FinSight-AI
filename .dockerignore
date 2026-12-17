@@ -1,0 +1,14 @@
+# Keep Docker build context small; images train their own model.
+.git
+.github
+.venv
+venv
+**/__pycache__
+**/*.py[cod]
+.pytest_cache
+.env
+.streamlit/secrets.toml
+notebooks
+artifacts
+tests
+docs
