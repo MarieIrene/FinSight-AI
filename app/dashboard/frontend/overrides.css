@@ -32,3 +32,12 @@ code {
    with the mouse wheel. The main area scrolls instead (the sidebar stays fixed, as designed). */
 html, body { height: 100%; overflow: hidden; }
 .main { height: 100vh; overflow-y: auto; overscroll-behavior: contain; scroll-behavior: smooth; }
+
+/* Optional cash runway: form label and report box */
+.runway { display: flex; gap: 16px; align-items: center; padding: 14px 16px; margin-bottom: 20px; border-radius: var(--radius-sm); border: 1px solid var(--border); border-left: 4px solid var(--navy); background: var(--white); }
+.runway.High { border-left-color: var(--high); background: var(--high-bg); }
+.runway.Medium { border-left-color: var(--medium); background: var(--medium-bg); }
+.runway.Low { border-left-color: var(--low); background: var(--low-bg); }
+.runway .rw-value { min-width: 96px; font-size: 20px; font-weight: 700; color: var(--navy); text-align: center; }
+.runway h4 { margin: 0 0 4px; font-size: 14px; color: var(--navy); }
+.runway p { margin: 0; font-size: 13.5px; color: var(--text); }

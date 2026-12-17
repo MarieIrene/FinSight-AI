@@ -89,7 +89,7 @@ def test_report_has_recommendations_and_impacts(model):
     high = model.assess(model.bundle["examples"]["Typical company that went bankrupt"])
     rec = high["recommendations"]
     assert rec["headline"].startswith("High risk")
-    assert "cannot estimate when" in rec["timing"]                        # no false promise of a date
+    assert "cannot predict an exact failure date" in rec["timing"]                        # no false promise of a date
     titles = [a["title"] for a in rec["actions"]]
     assert titles[0].startswith("This week") and len(titles) == 6          # ordered rescue plan
     assert rec["actions"][0]["priority"] == "Critical"

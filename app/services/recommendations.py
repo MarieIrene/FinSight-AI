@@ -7,6 +7,9 @@ for each step, because a business close to failure needs to know what to do firs
 
 from __future__ import annotations
 
+import calendar
+from datetime import date
+
 LEVEL_GUIDANCE = {
     "Low": {
         "headline": "Your business is financially healthy",
@@ -66,11 +69,9 @@ LEVEL_GUIDANCE = {
 # "How soon?" The training data has no dates (no year for the accounts, no bankruptcy date), so the
 # time to failure cannot be estimated. Say so plainly, and say what the level means for timing instead.
 TIMING = {
-    "Low": "How soon? No warning signs now. Ratios can change quickly, so re-assess every quarter with new figures.",
-    "Medium": "How soon? FinSight cannot estimate when a business might fail: its training data has no dates. "
-              "Treat this as a warning to act within the next few weeks, and re-assess every month.",
-    "High": "How soon? FinSight cannot estimate when a business might fail: its training data has no dates. "
-            "Companies with this profile did go bankrupt, so treat it as urgent and start the plan below this week.",
+    "Low": "No warning signs now. Re-assess every quarter.",
+    "Medium": "Act within the next few weeks and re-assess monthly. FinSight cannot predict an exact failure date.",
+    "High": "Urgent: start the plan below this week. FinSight cannot predict an exact failure date.",
 }
 
 # Per-ratio messages, used when the model says a ratio pushes the risk up (alert) or down (strength).
@@ -114,3 +115,42 @@ def build_recommendations(level: str, ratios: list[dict]) -> dict:
         "alerts": alerts,
         "strengths": strengths,
     }
+
+
+# ---------------------------------------------------------------------------- cash runway
+def _month_label(months_ahead: float, today: date | None = None) -> str:
+    today = today or date.today()
+    total = today.year * 12 + (today.month - 1) + int(months_ahead)
+    return f"{calendar.month_name[total % 12 + 1]} {total // 12}"
+
+
+def cash_runway(cash: float | None, monthly_loss: float | None, today: date | None = None) -> dict | None:
+    """How long the business's cash lasts at its current monthly loss.
+
+    A plain calculation (cash / monthly loss), separate from the AI model: the model's
+    training data has no dates, so it cannot say when a business might fail. Both amounts
+    must be in the same currency. Returns None when either amount is missing.
+    """
+    if cash is None or monthly_loss is None:
+        return None
+    cash, monthly_loss = float(cash), float(monthly_loss)
+    if cash < 0 or monthly_loss < 0:
+        raise ValueError("Cash and monthly loss cannot be negative.")
+    note = "Simple calculation: cash available / average monthly loss. It is separate from the AI model and assumes the loss stays the same."
+    if monthly_loss == 0:
+        return {"months": None, "status": "Low", "out_of_cash": None, "note": note,
+                "message": "Not losing cash: at the current rate, cash does not run out."}
+    if cash == 0:
+        return {"months": 0.0, "status": "High", "out_of_cash": _month_label(0, today), "note": note,
+                "message": "No cash left to cover the monthly loss."}
+    months = cash / monthly_loss
+    when = _month_label(months, today)
+    if months < 3:
+        status = "High"
+    elif months < 12:
+        status = "Medium"
+    else:
+        status = "Low"
+    shown = "less than 1 month" if months < 1 else f"about {months:.0f} month{'s' if round(months) != 1 else ''}"
+    return {"months": round(months, 1), "status": status, "out_of_cash": when, "note": note,
+            "message": f"At the current loss, cash runs out in {shown} (around {when})."}

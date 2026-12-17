@@ -6,8 +6,8 @@
   <title>FinSight AI — Business Failure Early Warning System</title>
   <meta name="description" content="AI-powered early warning system that predicts business financial distress risk.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23123A63'/%3E%3Cpath d='M7 22l6-6 4 4 8-9' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="styles.css?v=2026121708">
-  <link rel="stylesheet" href="overrides.css?v=2026121708">
+  <link rel="stylesheet" href="styles.css?v=2026121710">
+  <link rel="stylesheet" href="overrides.css?v=2026121710">
 </head>
 <body>
   <!-- ============================== SIDEBAR -->
@@ -60,7 +60,7 @@
         <div class="page-head">
           <div>
             <h2>Financial health overview</h2>
-            <p>Monitor the risk level of every business you have assessed and catch warning signs before they become failures.</p>
+            <p>Risk levels of every business you have assessed.</p>
           </div>
           <a href="#assess" class="btn btn-primary"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>New assessment</a>
         </div>
@@ -116,7 +116,7 @@
         <div class="page-head">
           <div>
             <h2>Business risk assessment</h2>
-            <p>Enter the business's 4 key financial ratios for the latest period. FinSight AI predicts its risk of failure, explains which ratios drive it and tells you what to do.</p>
+            <p>Enter 4 financial ratios to predict the business's risk of failure.</p>
           </div>
         </div>
         <div class="grid grid-form">
@@ -149,26 +149,37 @@
               </div>
 
               <div class="form-section">Financial ratios</div>
-              <p class="field-help" style="margin:-4px 0 12px">The 4 ratios the model uses, on the 0–1 scale of its training data. Each field shows the typical value for a healthy business and for one that failed.</p>
               <div class="field">
                 <label for="f-net">Net income / total assets</label>
                 <input class="input tabular" id="f-net" name="net_income_to_assets" type="number" step="0.0001" min="0" max="1" required placeholder="e.g. 0.81">
-                <span class="field-help" data-help="net_income_to_assets">Profit left after all costs and interest, for the size of the business. Higher is better.</span>
+                <span class="field-help" data-help="net_income_to_assets"></span>
               </div>
               <div class="field">
                 <label for="f-debt">Debt ratio</label>
                 <input class="input tabular" id="f-debt" name="debt_ratio" type="number" step="0.0001" min="0" max="1" required placeholder="e.g. 0.11">
-                <span class="field-help" data-help="debt_ratio">Share of what the business owns that is paid for with debt. Lower is better.</span>
+                <span class="field-help" data-help="debt_ratio"></span>
               </div>
               <div class="field">
                 <label for="f-cash">Cash flow / total assets</label>
                 <input class="input tabular" id="f-cash" name="cash_flow_to_assets" type="number" step="0.0001" min="0" max="1" required placeholder="e.g. 0.65">
-                <span class="field-help" data-help="cash_flow_to_assets">Cash the business generates, for its size. Higher is better.</span>
+                <span class="field-help" data-help="cash_flow_to_assets"></span>
               </div>
               <div class="field">
                 <label for="f-turn">Revenue / total assets</label>
                 <input class="input tabular" id="f-turn" name="asset_turnover" type="number" step="0.0001" min="0" max="1" required placeholder="e.g. 0.12">
-                <span class="field-help" data-help="asset_turnover">Sales made for every unit the business owns. Higher is better.</span>
+                <span class="field-help" data-help="asset_turnover"></span>
+              </div>
+
+              <div class="form-section">Cash runway <span class="opt">optional</span></div>
+              <div class="field-row">
+                <div class="field">
+                  <label for="f-cashnow">Cash available now</label>
+                  <input class="input tabular" id="f-cashnow" name="cash" type="number" step="any" min="0" placeholder="e.g. 12000000">
+                </div>
+                <div class="field">
+                  <label for="f-loss">Monthly loss</label>
+                  <input class="input tabular" id="f-loss" name="monthly_loss" type="number" step="any" min="0" placeholder="e.g. 2000000">
+                </div>
               </div>
 
               <div class="form-section">How the ratios compare</div>
@@ -206,7 +217,7 @@
         <div class="page-head">
           <div>
             <h2>What-if simulator</h2>
-            <p>See how changes in the ratios would move the risk level, for example repaying part of the debt or growing sales. Simulations are not saved.</p>
+            <p>See how changing the ratios moves the risk level. Simulations are not saved.</p>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             <button class="btn btn-outline" id="simLoadLast">Use last assessment</button>
@@ -241,7 +252,7 @@
         <div class="page-head">
           <div>
             <h2>Batch analysis</h2>
-            <p>Upload a CSV file with many businesses to screen them all at once. Required columns: <code>net_income_to_assets</code> <code>debt_ratio</code> <code>cash_flow_to_assets</code> <code>asset_turnover</code> · optional: <code>business_name</code> <code>sector</code> <code>period</code></p>
+            <p>Upload a CSV to screen many businesses at once. Columns: <code>net_income_to_assets</code> <code>debt_ratio</code> <code>cash_flow_to_assets</code> <code>asset_turnover</code></p>
           </div>
           <button class="btn btn-outline" id="tplBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>Download template</button>
         </div>
@@ -254,7 +265,6 @@
           </label>
           <div class="dz-options">
             <label><input type="checkbox" id="batchSave" checked> Save results to assessment history</label>
-            <span class="muted">Not sure of the format? Use <strong>Download template</strong> above.</span>
           </div>
         </div>
         <div id="batchResult" class="mt-20"></div>
@@ -265,7 +275,7 @@
         <div class="page-head">
           <div>
             <h2>Assessment history</h2>
-            <p>Every saved assessment. Open one to see its full report and recommendations.</p>
+            <p>Every saved assessment. Open one to see its report.</p>
           </div>
         </div>
         <div class="card">
@@ -286,7 +296,7 @@
         <div class="page-head">
           <div>
             <h2>Model insights</h2>
-            <p>How the machine learning model was trained, how well it performs and which financial indicators matter most.</p>
+            <p>How the model was trained and how well it performs.</p>
           </div>
         </div>
         <div id="modelContent"></div>
@@ -310,7 +320,7 @@
 
   <div class="tooltip" id="tooltip"></div>
   <div class="toasts" id="toasts"></div>
-  <script src="bridge.js?v=2026121708"></script>
-  <script src="app.js?v=2026121708"></script>
+  <script src="bridge.js?v=2026121710"></script>
+  <script src="app.js?v=2026121710"></script>
 </body>
 </html>

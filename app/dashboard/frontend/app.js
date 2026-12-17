@@ -331,7 +331,7 @@
   function paintFieldHelp() {
     (state.model?.inputs || []).forEach((i) => {
       const el = $(`[data-help="${i.key}"]`);
-      if (el) el.textContent = `${i.meaning} ${i.better === "higher" ? "Higher" : "Lower"} is better. Typical healthy business: ${ratio(i.healthy_median)} · typical failed business: ${ratio(i.failed_median)}.`;
+      if (el) el.textContent = `${i.better === "higher" ? "Higher" : "Lower"} is better · healthy ${ratio(i.healthy_median)} · failed ${ratio(i.failed_median)}`;
     });
   }
   form.addEventListener("input", (e) => { e.target.classList.remove("invalid"); updateLiveRatios(); });
@@ -355,6 +355,10 @@
     e.preventDefault();
     const d = readForm();
     if (validate(d).length) return toast("Please fill in the highlighted ratios with a number between 0 and 1.", "error");
+    const badMoney = ["cash", "monthly_loss"].filter((k) => d[k] != null && !(Number(d[k]) >= 0));
+    ["cash", "monthly_loss"].forEach((k) => form.elements[k].classList.toggle("invalid", badMoney.includes(k)));
+    if (badMoney.length) return toast("Cash and monthly loss must be 0 or more.", "error");
+    if ((d.cash == null) !== (d.monthly_loss == null)) toast("Fill in both cash amounts to see the cash runway.", "error");
     const btn = $("#assessBtn"), html = btn.innerHTML;
     btn.disabled = true; btn.innerHTML = '<span class="spinner"></span>Analysing…';
     $("#resultArea").innerHTML = `<div class="card"><div class="skeleton" style="height:180px"></div><div class="skeleton mt-20" style="height:24px;width:60%"></div><div class="skeleton mt-20" style="height:120px"></div></div>`;
@@ -363,6 +367,7 @@
       state.lastInputs = Object.fromEntries(RAW.map((k) => [k, d[k]]));
       state.lastMeta = { business_name: d.business_name, sector: d.sector, period: d.period };
       state.lastResult = res;
+      state.lastMeta.runway = res.runway || null;
       localStorage.setItem("fs-last", JSON.stringify({ inputs: state.lastInputs, meta: state.lastMeta, result: res }));
       renderResult($("#resultArea"), res, state.lastInputs, state.lastMeta);
       toast(`Assessment saved – ${LEVEL_TEXT[res.risk_level]}`);
@@ -380,8 +385,10 @@
   }));
   const STATUS_WORD = { Low: "Good", Medium: "Watch", High: "Critical" };
 
+  const runwayShort = (r) => r.months == null ? "No run-out" : r.months < 1 ? "< 1 month" : `${Math.round(r.months)} month${Math.round(r.months) === 1 ? "" : "s"}`;
+
   function renderResult(container, res, inputs, meta = {}) {
-    const rec = res.recommendations, lvl = res.risk_level;
+    const rec = res.recommendations, lvl = res.risk_level, runway = res.runway || meta.runway || null;
     const bm = res.benchmarks || state.model?.benchmarks || {};
     const IND_DEF = indDefs();
     const scale = (d, v) => Math.max(0, Math.min(100, ((v - d.min) / (d.max - d.min)) * 100));
@@ -399,7 +406,8 @@
               <div><div class="ms-label">Health score</div><div class="ms-value tabular" data-up="${res.health_score}">0</div></div>
               <div><div class="ms-label">Risk score</div><div class="ms-value tabular">${score(res.probability)}/100</div></div>
               <div><div class="ms-label">Debt ratio</div><div class="ms-value tabular">${ratio(inputs.debt_ratio)}</div></div>
-              <div><div class="ms-label">Net income / assets</div><div class="ms-value tabular">${ratio(inputs.net_income_to_assets)}</div></div>
+              ${runway ? `<div><div class="ms-label">Cash runway</div><div class="ms-value tabular">${runwayShort(runway)}</div></div>`
+                : `<div><div class="ms-label">Net income / assets</div><div class="ms-value tabular">${ratio(inputs.net_income_to_assets)}</div></div>`}
             </div>
             <div class="no-print" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:18px">
               <button class="btn btn-outline btn-sm" data-act="print">Print / save report</button>
@@ -415,6 +423,8 @@
             <div><h4>${esc(rec.headline)}</h4><p>${esc(rec.summary)}</p></div>
           </div>
           ${rec.timing ? `<div class="notice">${ICON.info}<div>${esc(rec.timing)}</div></div>` : ""}
+          ${runway ? `<div class="runway ${runway.status}"><div class="rw-value tabular">${runwayShort(runway)}</div>
+            <div><h4>Cash runway</h4><p>${esc(runway.message)}</p></div></div>` : ""}
           ${rec.alerts.length ? `<h4 style="font-size:14px;color:var(--navy);margin:4px 0 10px">Warning signs found in your figures</h4>
             ${rec.alerts.map((a) => `<div class="alert-item ${a.severity}">${ICON.alert}<div><strong>${esc(a.indicator)}</strong>${esc(a.message)}</div></div>`).join("")}` : ""}
           <h4 style="font-size:14px;color:var(--navy);margin:16px 0 10px">Action plan</h4>

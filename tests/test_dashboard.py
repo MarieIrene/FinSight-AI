@@ -121,3 +121,30 @@ def test_requests_are_answered_once(adapter):
 def test_app_starts():
     at = AppTest.from_file(str(ROOT / "streamlit_app.py"), default_timeout=90).run()
     assert not at.exception
+
+
+def test_cash_runway():
+    from datetime import date
+
+    from app.services.recommendations import cash_runway
+
+    today = date(2026, 12, 17)
+    assert cash_runway(None, 100) is None and cash_runway(100, None) is None
+    r = cash_runway(12_000_000, 2_000_000, today)
+    assert r["months"] == 6.0 and r["status"] == "Medium" and r["out_of_cash"] == "June 2027"
+    assert "about 6 months" in r["message"]
+    assert cash_runway(1_000, 500, today)["status"] == "High"
+    assert cash_runway(0, 500, today)["months"] == 0.0
+    assert cash_runway(5_000, 0, today)["months"] is None
+    assert cash_runway(30_000, 1_000, today)["status"] == "Low"
+
+
+def test_predict_with_cash_runway(adapter):
+    presets = ok(adapter.handle("/api/model"))["presets"]
+    body = {**presets["distressed"], "cash": "6,000,000", "monthly_loss": "3000000"}
+    res = ok(adapter.handle("/api/predict?save=false", "POST", body))
+    assert res["risk_level"] == "High" and res["runway"]["months"] == 2.0 and res["runway"]["status"] == "High"
+    assert ok(adapter.handle("/api/predict?save=false", "POST", presets["healthy"]))["runway"] is None
+    bad = adapter.handle("/api/predict?save=false", "POST", {**body, "cash": "-5"})
+    assert not bad["ok"] and bad["status"] == 422
+    assert 'name="cash"' in (FRONTEND / "index.html").read_text(encoding="utf-8")

@@ -14,8 +14,18 @@ from urllib.parse import parse_qs, urlsplit
 import pandas as pd
 
 from app.client import ApiError, FinSightClient
-from app.services.recommendations import ALERT_PUSH
+from app.services.recommendations import ALERT_PUSH, cash_runway
 from app.services.risk_model import FEATURES
+
+def _amount(value: Any) -> float | None:
+    """An optional money amount from the form: None when empty."""
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return None
+    try:
+        return float(str(value).replace(",", ""))
+    except ValueError as exc:
+        raise ApiError(422, "Cash and monthly loss must be numbers.") from exc
+
 
 KEYS = ["net_income_to_assets", "debt_ratio", "cash_flow_to_assets", "asset_turnover"]
 BETTER = {"net_income_to_assets": "higher", "debt_ratio": "lower", "cash_flow_to_assets": "higher", "asset_turnover": "higher"}
@@ -163,8 +173,14 @@ class DashboardAdapter:
         }
 
     def predict(self, body: dict, save: bool = True) -> dict:
+        try:
+            runway = cash_runway(_amount(body.get("cash")), _amount(body.get("monthly_loss")))
+        except ValueError as exc:
+            raise ApiError(422, str(exc)) from exc
         record = {k: body.get(k) for k in ("business_name", "sector", "period", *KEYS)}
-        return self._result(self.api.assess(record, save=save))
+        result = self._result(self.api.assess(record, save=save))
+        result["runway"] = runway   # optional, not from the model and not saved with the assessment
+        return result
 
     def batch(self, body: dict, save: bool = True) -> dict:
         content = str(body["content"])
