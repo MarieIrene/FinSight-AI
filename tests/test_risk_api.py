@@ -42,7 +42,7 @@ def examples(api):
 def test_health_reports_every_part(api):
     body = api.get("/health").json()
     assert body["status"] == "ok"
-    assert body["model_loaded"] is True and body["model_version"] == "finsight-lr4-1.0"
+    assert body["model_loaded"] is True and body["model_version"] == "finsight-lr4-1.1"
     assert body["database"] == {"connected": True, "type": "sqlite"}
 
 
@@ -55,14 +55,19 @@ def test_model_info(api):
 
 # -------------------------------------------------------------------- assessments
 def test_assess_one_and_save(api, examples):
-    body = {"business_name": "Test Ltd", **examples["Typical company that went bankrupt"]}
+    body = {"business_name": "Test Ltd", "sector": "Retail", "period": "FY2025",
+            **examples["Typical company that went bankrupt"]}
     out = api.post("/v1/assess", json=body).json()
     assert out["business_name"] == "Test Ltd" and out["risk_level"] == "High"
+    assert out["sector"] == "Retail" and out["period"] == "FY2025"
     assert out["warning_signs"] and len(out["ratios"]) == 4
     assert isinstance(out["id"], int)
 
     saved = api.get(f"/v1/assessments/{out['id']}").json()
     assert saved["business_name"] == "Test Ltd"
+    assert saved["sector"] == "Retail" and saved["period"] == "FY2025"
+    assert saved["health_score"] == pytest.approx((1 - out["risk_score"]) * 100, abs=0.1)
+    assert saved["created_at"].endswith("+00:00")
     assert saved["risk_level"] == "High"
     assert saved["ratios"]["debt_ratio"] == pytest.approx(body["debt_ratio"])
     assert saved["warning_signs"] == out["warning_signs"]
@@ -86,8 +91,8 @@ def test_assess_rejects_bad_input(api, body):
 def test_batch_json_is_saved(api, examples):
     businesses = [{"business_name": n, **v} for n, v in examples.items()]
     out = api.post("/v1/assess/batch", json={"businesses": businesses}).json()
-    assert out["count"] == 2
-    assert out["levels"] == {"Low": 1, "Medium": 0, "High": 1}
+    assert out["count"] == 3
+    assert out["levels"] == {"Low": 1, "Medium": 1, "High": 1}
     assert all(isinstance(r["id"], int) for r in out["results"])
 
 
@@ -95,7 +100,7 @@ def test_csv_upload_json_and_csv(api):
     template = api.get("/v1/template.csv").text
     files = {"file": ("businesses.csv", template, "text/csv")}
     out = api.post("/v1/assess/csv", files=files).json()
-    assert [r["risk_level"] for r in out["results"]] == ["Low", "High"]
+    assert [r["risk_level"] for r in out["results"]] == ["Low", "Medium", "High"]
 
     r = api.post("/v1/assess/csv?output=csv&save=false", files=files)
     assert r.headers["content-type"].startswith("text/csv")
@@ -111,18 +116,23 @@ def test_csv_upload_errors(api):
 # ------------------------------------------------------------------- history (DB)
 def test_history_list_filter_search_stats(api):
     everything = api.get("/v1/assessments").json()
-    assert everything["total"] == 5            # 1 single + 2 batch + 2 csv saved above
+    assert everything["total"] == 7            # 1 single + 3 batch + 3 csv saved above
     ids = [i["id"] for i in everything["items"]]
     assert ids == sorted(ids, reverse=True)    # newest first
 
     high = api.get("/v1/assessments", params={"risk_level": "High"}).json()
     assert high["total"] == 3 and all(i["risk_level"] == "High" for i in high["items"])
     assert api.get("/v1/assessments", params={"search": "test ltd"}).json()["total"] == 1
+    assert api.get("/v1/assessments", params={"search": "retail"}).json()["total"] == 1   # sector search
     assert api.get("/v1/assessments", params={"limit": 2}).json()["items"].__len__() == 2
 
     stats = api.get("/v1/stats").json()
-    assert stats["total_assessments"] == 5
-    assert stats["by_level"] == {"Low": 2, "Medium": 0, "High": 3}
+    assert stats["total_assessments"] == 7
+    assert stats["by_level"] == {"Low": 2, "Medium": 2, "High": 3}
+    assert 0 <= stats["average_health_score"] <= 100
+    assert len(stats["trend"]) == 1 and stats["trend"][0]["count"] == 7      # all made today
+    assert {s["sector"] for s in stats["sectors"]} == {"Retail", "Not specified"}
+    assert len(stats["recent"]) == 6 and stats["recent"][0]["id"] == ids[0]
 
 
 def test_delete_and_clear(api):
@@ -131,7 +141,7 @@ def test_delete_and_clear(api):
     assert api.get(f"/v1/assessments/{first}").status_code == 404
     assert api.delete(f"/v1/assessments/{first}").status_code == 404
     assert api.delete("/v1/assessments").status_code == 400     # needs confirm=true
-    assert api.delete("/v1/assessments", params={"confirm": True}).json() == {"deleted": 4}
+    assert api.delete("/v1/assessments", params={"confirm": True}).json() == {"deleted": 6}
     assert api.get("/v1/stats").json()["total_assessments"] == 0
 
 
@@ -192,3 +202,38 @@ def test_client_talks_to_backend(live_server):
     with pytest.raises(ApiError) as err:
         FinSightClient(base_url="http://127.0.0.1:1", timeout=2).health()
     assert err.value.status == 0 and "Cannot reach" in str(err.value)
+
+
+def test_old_database_gets_new_columns(tmp_path):
+    """A database made before sector/period existed is upgraded when the API starts."""
+    import sqlite3
+
+    from app.database import Database
+
+    path = tmp_path / "old.db"
+    con = sqlite3.connect(path)
+    con.execute("CREATE TABLE assessments (id INTEGER PRIMARY KEY, created_at DATETIME, business_name VARCHAR(120), "
+                "source VARCHAR(10), net_income_to_assets FLOAT, debt_ratio FLOAT, cash_flow_to_assets FLOAT, "
+                "asset_turnover FLOAT, risk_score FLOAT, risk_level VARCHAR(10), warning_signs TEXT, model_version VARCHAR(40))")
+    con.commit()
+    con.close()
+    db = Database(f"sqlite:///{path.as_posix()}")
+    db.init()
+    new_id = db.save([{"business_name": "Old Co", "sector": "Retail", "net_income_to_assets": 0.8, "debt_ratio": 0.1,
+                       "cash_flow_to_assets": 0.6, "asset_turnover": 0.1, "risk_score": 0.1, "risk_level": "Low",
+                       "warning_signs": []}], "single", "test")[0]
+    assert db.get(new_id)["sector"] == "Retail"
+    db.engine.dispose()
+
+
+def test_client_embedded_mode(db_url, monkeypatch):
+    """Without FINSIGHT_API_URL the client runs the backend in-process: same API, same database."""
+    from app.client import FinSightClient
+
+    monkeypatch.delenv("FINSIGHT_API_URL", raising=False)
+    api = FinSightClient()
+    assert api.mode == "embedded"
+    assert api.health()["database"]["connected"] is True
+    report = api.assess({"business_name": "Embedded Ltd", **api.examples()["Typical healthy company"]})
+    assert report["risk_level"] == "Low" and report["id"]
+    assert api.assessments(search="embedded")["total"] == 1

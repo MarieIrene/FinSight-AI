@@ -98,6 +98,8 @@ class BusinessRatios(BaseModel):
 
     model_config = ConfigDict(json_schema_extra={"example": {
         "business_name": "Example Ltd",
+        "sector": "Retail",
+        "period": "FY2025",
         "net_income_to_assets": 0.782938,
         "debt_ratio": 0.201227,
         "cash_flow_to_assets": 0.635461,
@@ -105,6 +107,8 @@ class BusinessRatios(BaseModel):
     }})
 
     business_name: str | None = Field(None, max_length=120, description="Optional; returned as is")
+    sector: str | None = Field(None, max_length=60, description="Optional, e.g. Retail")
+    period: str | None = Field(None, max_length=30, description="Optional, e.g. FY2025")
     net_income_to_assets: float = Field(..., allow_inf_nan=False, description="Net income / total assets")
     debt_ratio: float = Field(..., allow_inf_nan=False, description="Total debt / total assets")
     cash_flow_to_assets: float = Field(..., allow_inf_nan=False, description="Cash flow / total assets")
@@ -126,6 +130,8 @@ class RatioDetail(BaseModel):
 class Assessment(BaseModel):
     id: int | None = Field(None, description="Database id when the assessment was saved")
     business_name: str | None = None
+    sector: str | None = None
+    period: str | None = None
     risk_level: Literal["Low", "Medium", "High"]
     risk_score: float = Field(description="0-1, higher = riskier. A ranking, not a probability.")
     warning_signs: list[str]
@@ -144,6 +150,7 @@ class BatchRow(BaseModel):
     row: int
     id: int | None = None
     business_name: str | None = None
+    sector: str | None = None
     risk_level: Literal["Low", "Medium", "High"]
     risk_score: float
     warning_signs: list[str]
@@ -202,9 +209,10 @@ SAVE_QUERY = Query(True, description="Save the result in the database (shows up 
 def assess(business: BusinessRatios, save: bool = SAVE_QUERY,
            model: RiskModel = Depends(get_model), db: Database = Depends(get_db)):
     """Assess one business: risk level, score, warning signs, advice and per-ratio details."""
-    ratios = business.model_dump(exclude={"business_name"})
+    meta = {"business_name": business.business_name, "sector": business.sector, "period": business.period}
+    ratios = business.model_dump(exclude=set(meta))
     report = model.assess(ratios)
-    result = {"id": None, "business_name": business.business_name, **report}
+    result = {"id": None, **meta, **report}
     if save:
         result["id"] = db.save([{**ratios, **result}], "single", report["model_version"])[0]
     return result
@@ -221,19 +229,27 @@ def _score_frame(model: RiskModel, df: pd.DataFrame) -> pd.DataFrame:
 
 def _batch_response(model: RiskModel, db: Database, df: pd.DataFrame, source: str, save: bool) -> dict:
     out = _score_frame(model, df).rename(columns={v: k for k, v in FEATURES.items()})
-    names = out["business_name"] if "business_name" in out else pd.Series([None] * len(out), index=out.index)
+    def column(name):
+        return out[name] if name in out else pd.Series([None] * len(out), index=out.index)
+
+    def text_or_none(value):
+        return None if pd.isna(value) else str(value)
+
+    names, sectors, periods = column("business_name"), column("sector"), column("period")
     results = [
         {"row": i + 1,
-         "business_name": None if pd.isna(name) else str(name),
+         "business_name": text_or_none(name),
+         "sector": text_or_none(sector),
          "risk_level": level,
          "risk_score": float(score),
          "warning_signs": [w for w in warn.split("; ") if w],
          "out_of_range": [r for r in oor.split(", ") if r]}
-        for i, (name, level, score, warn, oor) in enumerate(zip(
-            names, out["risk_level"], out["risk_score"], out["warning_signs"], out["out_of_range"]))
+        for i, (name, sector, level, score, warn, oor) in enumerate(zip(
+            names, sectors, out["risk_level"], out["risk_score"], out["warning_signs"], out["out_of_range"]))
     ]
     if save:
-        rows = [{**res, **{k: float(out.iloc[i][k]) for k in FEATURES}} for i, res in enumerate(results)]
+        rows = [{**res, "period": text_or_none(periods.iloc[i]), **{k: float(out.iloc[i][k]) for k in FEATURES}}
+                for i, res in enumerate(results)]
         for res, new_id in zip(results, db.save(rows, source, model.bundle["model_version"])):
             res["id"] = new_id
     counts = out["risk_level"].value_counts()
@@ -290,7 +306,7 @@ def list_assessments(
     limit: int = Query(50, ge=1, le=500),
     offset: int = Query(0, ge=0),
     risk_level: Literal["Low", "Medium", "High"] | None = None,
-    search: str | None = Query(None, max_length=120, description="Part of a business name"),
+    search: str | None = Query(None, max_length=120, description="Part of a business name or sector"),
     db: Database = Depends(get_db),
 ):
     """Saved assessments, newest first. Returns {"total": ..., "items": [...]}."""
@@ -322,5 +338,6 @@ def clear_assessments(confirm: bool = Query(False, description="Must be true: de
 
 @app.get("/v1/stats", tags=["history"], dependencies=[Depends(require_api_key)])
 def stats(db: Database = Depends(get_db)):
-    """Totals for the dashboard: number of assessments, count per risk level, average score."""
+    """Everything the dashboard overview shows: totals, count per risk level, average health score,
+    daily trend, counts per sector and the most recent assessments."""
     return db.stats()

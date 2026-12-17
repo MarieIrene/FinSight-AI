@@ -1,0 +1,19 @@
+# FinSight AI dashboard theme: primary white, secondary navy #123A63.
+[theme]
+base = "light"
+primaryColor = "#123A63"
+backgroundColor = "#F5F8FB"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#0F2742"
+font = "sans-serif"
+
+[theme.sidebar]
+backgroundColor = "#123A63"
+textColor = "#FFFFFF"
+secondaryBackgroundColor = "#0B2744"
+
+[client]
+toolbarMode = "minimal"
+
+[browser]
+gatherUsageStats = false

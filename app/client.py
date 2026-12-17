@@ -11,6 +11,12 @@
 
 Every method returns the API's JSON as Python dicts and lists. Errors raise ``ApiError``,
 whose message is the API's explanation (for example "Missing ratio(s): debt_ratio").
+
+Two ways to reach the backend, with exactly the same requests and answers:
+
+* **remote** (``FINSIGHT_API_URL`` is set): HTTP calls to a separately hosted backend.
+* **embedded** (no URL): the backend (app/risk_api.py, with its model and database) runs inside
+  this process and the client calls it in memory. Used when only the dashboard is deployed.
 """
 
 from __future__ import annotations
@@ -29,17 +35,37 @@ class ApiError(RuntimeError):
 
 class FinSightClient:
     def __init__(self, base_url: str | None = None, api_key: str | None = None, timeout: float = 30):
-        self.base_url = (base_url or os.getenv("FINSIGHT_API_URL") or "http://localhost:8000").rstrip("/")
-        self.session = requests.Session()
+        url = base_url or os.getenv("FINSIGHT_API_URL")
+        if url:
+            self.mode = "remote"
+            self.base_url = url.rstrip("/")
+            self.session = requests.Session()
+        else:
+            # Run the backend in this process: same API code, same model, same database.
+            from fastapi.testclient import TestClient
+
+            from app.risk_api import app
+
+            self.mode = "embedded"
+            self.base_url = "http://embedded"
+            self.session = TestClient(app, base_url=self.base_url)
+            self.session.__enter__()  # runs the API start-up: loads the model, connects the database
         key = api_key if api_key is not None else os.getenv("FINSIGHT_API_KEY")
         if key:
             self.session.headers["X-API-Key"] = key
         self.timeout = timeout
 
+    @property
+    def location(self) -> str:
+        """Where the backend runs, for the dashboard's status badge."""
+        return self.base_url if self.mode == "remote" else "embedded in the dashboard"
+
     def _request(self, method: str, path: str, **kwargs) -> Any:
         try:
-            r = self.session.request(method, f"{self.base_url}{path}", timeout=self.timeout, **kwargs)
-        except requests.RequestException as e:
+            if self.mode == "remote":
+                kwargs["timeout"] = self.timeout
+            r = self.session.request(method, f"{self.base_url}{path}", **kwargs)
+        except Exception as e:  # connection refused, timeout, DNS...
             raise ApiError(0, f"Cannot reach the FinSight API at {self.base_url}: {e}") from e
         if r.status_code >= 400:
             try:

@@ -47,7 +47,7 @@ DATA_PATH = PROJECT_ROOT / "data" / "processed" / "data_clean.csv"
 MODEL_PATH = PROJECT_ROOT / "artifacts" / "models" / "finsight_improved_model.joblib"
 METRICS_PATH = PROJECT_ROOT / "artifacts" / "metrics" / "finsight_improved_metrics.json"
 
-MODEL_VERSION = "finsight-lr4-1.0"
+MODEL_VERSION = "finsight-lr4-1.1"
 TARGET = "Bankrupt?"
 SEED = 42
 TEST_SIZE = 0.2
@@ -92,6 +92,18 @@ DISCLAIMER = (
     "It is an early warning, not a forecast that the business will fail within a set time. "
     "The risk score is a ranking (higher = riskier), not a real-world probability."
 )
+
+
+# Cross-validation results from notebooks/FinSight_baseline_model.ipynb (steps 11-16) and
+# notebooks/FinSight_model.ipynb: same training data, same 15 runs, for the "Model Insights" page.
+MODEL_COMPARISON = [
+    {"model": "Logistic regression (chosen)", "inputs": 4, "roc_auc": 0.931, "pr_auc": 0.380, "recall_at_15pct": 0.858, "chosen": True},
+    {"model": "Logistic regression (baseline)", "inputs": 6, "roc_auc": 0.927, "pr_auc": 0.366, "recall_at_15pct": 0.837, "chosen": False},
+    {"model": "Random forest", "inputs": 6, "roc_auc": 0.920, "pr_auc": 0.335, "recall_at_15pct": 0.822, "chosen": False},
+    {"model": "Gradient boosting", "inputs": 6, "roc_auc": 0.917, "pr_auc": 0.334, "recall_at_15pct": 0.803, "chosen": False},
+    {"model": "SVM", "inputs": 6, "roc_auc": 0.902, "pr_auc": 0.253, "recall_at_15pct": 0.765, "chosen": False},
+    {"model": "Random forest (all columns)", "inputs": 79, "roc_auc": 0.939, "pr_auc": 0.417, "recall_at_15pct": 0.868, "chosen": False},
+]
 
 
 class InputError(ValueError):
@@ -180,6 +192,7 @@ def train(data_path: Path | str = DATA_PATH) -> dict[str, Any]:
 
     examples = {
         "Typical healthy company": _median_company(y_test == 0),
+        "Company to watch (medium risk)": _median_company(levels == "Medium"),
         "Typical company that went bankrupt": _median_company(y_test == 1),
     }
 
@@ -341,6 +354,7 @@ class RiskModel:
             ],
             "thresholds": self.thresholds,
             "metrics": b["metrics"],
+            "model_comparison": MODEL_COMPARISON,
             "examples": b["examples"],
             "disclaimer": DISCLAIMER,
         }

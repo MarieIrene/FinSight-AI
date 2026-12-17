@@ -1,0 +1,16 @@
+business_name,sector,period,net_income_to_assets,debt_ratio,cash_flow_to_assets,asset_turnover
+Nyanza Dairy,Agriculture,FY2025,0.828006,0.090939,0.634956,0.131934
+Rubavu Fisheries,Agriculture,FY2025,0.679775,0.238667,0.617235,0.098951
+Nyamirambo Motors,Transport,FY2025,0.767479,0.146023,0.626053,0.103448
+Kigali Print House,Services,FY2025,0.803947,0.224083,0.65538,0.113943
+Huye Textiles,Manufacturing,FY2025,0.751652,0.207576,0.637031,0.142429
+Kimironko Foods,Retail,FY2025,0.797164,0.035039,0.644626,0.061469
+Akagera Tours,Hospitality,FY2025,0.812579,0.129093,0.523566,0.25937
+Gisenyi Bakery,Retail,FY2025,0.842283,0.070291,0.647938,0.130435
+Kivu Coffee Co,Agriculture,FY2025,0.709356,0.2132,0.557226,0.056972
+Kayonza Agro Supplies,Agriculture,FY2025,0.811636,0.128609,0.674505,0.101949
+Rwamagana Builders,Construction,FY2025,0.845324,0.127188,0.625709,0.184408
+Musanze Lodge,Hospitality,FY2025,0.797956,0.175348,0.642494,0.071964
+Remera Pharmacy,Retail,FY2025,0.83708,0.112011,0.627616,0.122939
+Nyabugogo Traders,Retail,FY2025,0.836049,0.19633,0.632283,0.206897
+Kacyiru Tech Hub,Technology,FY2025,0.82152,0.134837,0.642653,0.146927

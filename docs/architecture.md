@@ -86,37 +86,48 @@ One table, `assessments`, created automatically when the API starts:
 
 `DATABASE_URL` chooses the database. If it's not set, a local SQLite file (`artifacts/finsight.db`) is used and nothing needs installing. When it is set to a PostgreSQL address, a real database server is used: this is what the deployed demo should use. The code is the same for both, through SQLAlchemy.
 
+## Two ways to run the backend
+
+`app/client.py` decides where the backend runs:
+
+| Mode | When | How the dashboard reaches the API |
+|---|---|---|
+| **Embedded** | `FINSIGHT_API_URL` not set | The same FastAPI app (`app/risk_api.py`) runs inside the Streamlit process. The client calls it in memory, with the same requests and answers |
+| **Remote** | `FINSIGHT_API_URL` set | HTTPS calls to the separately hosted backend (`Dockerfile.api`), with the API key in `X-API-Key` |
+
+The sidebar shows which mode is active ("Backend: embedded" or "Backend: remote API"), and the status pill shows the model and database state from `GET /health`.
+
 ## Deployment for the live demo
 
 ```mermaid
 flowchart LR
-    B([Audience's browser]) --> S[Streamlit Community Cloud<br/>dashboard]
-    S -->|HTTPS + API key| R[Render web service<br/>Docker image: Dockerfile.api]
-    R -->|SSL| P[(Managed PostgreSQL<br/>Neon / Render / Supabase)]
+    B([Audience's browser]) --> S[Streamlit Community Cloud<br/>dashboard + embedded API + model]
+    S -->|SQL over SSL| P[(Neon PostgreSQL)]
+    S -.->|Option B: HTTPS + API key| R[Render web service<br/>Dockerfile.api]
+    R -.-> P
 ```
 
-| Part | Where | Steps |
-|---|---|---|
-| **Database** | A free managed PostgreSQL, e.g. Neon (neon.tech) or Render PostgreSQL | Create a database and copy its connection string (`postgresql://user:pass@host/db?sslmode=require`) |
-| **Backend** | Render (render.com) → New → Web Service → this GitHub repo | Runtime: Docker. Dockerfile path: `Dockerfile.api`. Environment variables: `DATABASE_URL` = the connection string, `FINSIGHT_API_KEY` = a long random string. Check `https://<name>.onrender.com/health` shows `"database": {"connected": true, "type": "postgresql"}` |
-| **Dashboard** | Streamlit Community Cloud (share.streamlit.io) → Create app → this repo → `streamlit_app.py` | In **Secrets**: `FINSIGHT_API_URL = "https://<name>.onrender.com"` and `FINSIGHT_API_KEY = "..."` (the same key) |
+Step-by-step, all on free plans: [deployment.md](deployment.md).
 
-**Before the presentation:** free hosting puts the backend to sleep after about 15 minutes without traffic, and the first request then takes up to a minute. Open `/health` 5 minutes before you start.
-
-## Running everything locally (no Docker)
+## Running everything locally
 
 ```bash
 pip install -r requirements-dev.txt
-# Terminal 1: backend (SQLite database file is created automatically)
-uvicorn app.risk_api:app --port 8000
-# Terminal 2: dashboard
-streamlit run streamlit_app.py           # it calls http://localhost:8000 by default
+streamlit run streamlit_app.py                 # embedded backend, SQLite file artifacts/finsight.db
 ```
 
-With Docker, `docker compose up --build` starts the PostgreSQL database and the backend together; the dashboard service is ready to uncomment in `docker-compose.yml`.
+Or with a separate backend:
+
+```bash
+uvicorn app.risk_api:app --port 8001           # terminal 1
+set FINSIGHT_API_URL=http://localhost:8001     # terminal 2 (macOS/Linux: export ...)
+streamlit run streamlit_app.py
+```
+
+With Docker, `docker compose up --build` starts the backend and a PostgreSQL database.
 
 ## How to show the communication in the live demo
-1. **Backend docs:** open `https://<backend>/docs`. Every endpoint is listed and can be tried from the browser.
+1. **Backend docs** (Option B, or locally with a separate backend): open `/docs` on the backend. Every endpoint is listed and can be tried from the browser.
 2. **Health:** `GET /health` shows the three parts are connected: `status: ok`, `model_loaded: true`, `database.connected: true`.
 3. **Dashboard to model:** assess the example "Typical company that went bankrupt" in the dashboard. It comes back **High**, with its warning signs.
 4. **Model to database:** open the dashboard's History page, or call `GET /v1/assessments`. The assessment just made is at the top with its id and time.

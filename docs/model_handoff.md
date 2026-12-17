@@ -1,6 +1,6 @@
 # FinSight AI model: guide for the dashboard
 
-This is everything you need to build the Streamlit dashboard on top of the FinSight backend. The model, the API and the database are finished and tested. The dashboard only **calls the API**; it never loads the model or opens the database itself. See `docs/architecture.md` for the full picture.
+How the Streamlit dashboard uses the FinSight backend. The dashboard is in `app/dashboard/`: `styles.css` holds the design, `ui.py` the shared components, and `views/` the six pages. The model, the API and the database are finished and tested. The dashboard only **calls the API** through `app/client.py`; it never loads the model or opens the database itself. See `docs/architecture.md` for the full picture, and `docs/deployment.md` to put it online.
 
 ```
 Streamlit dashboard --(app/client.py, HTTP/JSON)--> REST API --> ML model
@@ -11,11 +11,11 @@ Streamlit dashboard --(app/client.py, HTTP/JSON)--> REST API --> ML model
 
 ```bash
 pip install -r requirements-dev.txt
-uvicorn app.risk_api:app --port 8000      # terminal 1: the backend (creates a local SQLite database)
-streamlit run streamlit_app.py            # terminal 2: your dashboard
+streamlit run streamlit_app.py            # dashboard + embedded backend (local SQLite database)
+# or a separate backend: uvicorn app.risk_api:app --port 8001, then FINSIGHT_API_URL=http://localhost:8001
 ```
 
-The backend's interactive docs are at http://localhost:8000/docs, where you can try every endpoint in the browser.
+With a separate backend, its interactive docs are at http://localhost:8001/docs, where you can try every endpoint in the browser.
 
 ## 2. Call the backend from Streamlit
 
@@ -25,7 +25,7 @@ from app.client import FinSightClient, ApiError
 
 @st.cache_resource                          # one client for the whole app
 def get_api():
-    return FinSightClient()                 # reads FINSIGHT_API_URL and FINSIGHT_API_KEY
+    return FinSightClient()                 # FINSIGHT_API_URL set: remote backend; not set: embedded backend
 
 api = get_api()
 
@@ -60,9 +60,9 @@ Pass `save=False` to `assess` or `assess_csv` for a "what if" view that shouldn'
 ## 2b. API reference
 The client above wraps these endpoints. Other apps can call them directly.
 
-**Start the backend:** `uvicorn app.risk_api:app --port 8000`, or `docker compose up --build` for the backend plus a PostgreSQL database.
+**Start the backend:** `uvicorn app.risk_api:app --port 8001`, or `docker compose up --build` for the backend plus a PostgreSQL database.
 
-Interactive docs, where you can try every endpoint: http://localhost:8000/docs
+Interactive docs, where you can try every endpoint: http://localhost:8001/docs (or wherever the backend runs)
 
 | Method | Endpoint | Body / query | Returns |
 |---|---|---|---|
@@ -91,7 +91,7 @@ Interactive docs, where you can try every endpoint: http://localhost:8000/docs
 **From the command line:**
 
 ```bash
-curl -X POST http://localhost:8000/v1/assess -H "Content-Type: application/json" \
+curl -X POST http://localhost:8001/v1/assess -H "Content-Type: application/json" \
      -d '{"net_income_to_assets":0.78,"debt_ratio":0.20,"cash_flow_to_assets":0.63,"asset_turnover":0.03}'
 ```
 
