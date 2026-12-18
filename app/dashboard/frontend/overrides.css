@@ -26,3 +26,9 @@ code {
    The dashboard team's palette is used as is: primary white, secondary navy #123A63 (styles.css).
    --navy-rgb lets the charts in app.js use the same navy. */
 :root { --navy-rgb: 18, 58, 99; }
+
+/* Streamlit creates the dashboard iframe with scrolling="no", so the page itself cannot scroll: the main area scrolls on its own. */
+html, body { height: 100%; overflow: hidden; }
+.main { height: 100vh; overflow-y: auto; overscroll-behavior: contain; }
+.sidebar { overflow-y: auto; }
+@media print { html, body, .main { height: auto; overflow: visible; } }
