@@ -6,8 +6,8 @@
   <title>FinSight AI — Business Failure Early Warning System</title>
   <meta name="description" content="AI-powered early warning system that predicts business financial distress risk.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23123A63'/%3E%3Cpath d='M7 22l6-6 4 4 8-9' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="styles.css?v=2026121704">
-  <link rel="stylesheet" href="overrides.css?v=2026121704">
+  <link rel="stylesheet" href="styles.css?v=2026121801">
+  <link rel="stylesheet" href="overrides.css?v=2026121801">
 </head>
 <body>
   <!-- ============================== SIDEBAR -->
@@ -86,9 +86,9 @@
           </div>
           <div class="card kpi">
             <div class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg></div>
-            <div class="kpi-label">Model accuracy</div>
+            <div class="kpi-label">Model quality</div>
             <div class="kpi-value tabular" id="kpiAcc">–</div>
-            <div class="kpi-sub" id="kpiAccSub">ROC AUC –</div>
+            <div class="kpi-sub" id="kpiAccSub">ROC AUC · test set</div>
           </div>
         </div>
 
@@ -307,7 +307,7 @@
 
   <div class="tooltip" id="tooltip"></div>
   <div class="toasts" id="toasts"></div>
-  <script src="bridge.js?v=2026121704"></script>
-  <script src="app.js?v=2026121704"></script>
+  <script src="bridge.js?v=2026121801"></script>
+  <script src="app.js?v=2026121801"></script>
 </body>
 </html>

@@ -109,7 +109,7 @@
     $("#pageTitle").textContent = title;
     $("#pageCrumb").textContent = crumb;
     document.body.classList.remove("nav-open");
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    ($(".main") || window).scrollTo({ top: 0, behavior: "smooth" });
     if (loader) loader();
   }
   window.addEventListener("hashchange", route);
@@ -259,8 +259,11 @@
       countUp($("#kpiHigh"), s.distribution.High);
       $("#kpiHighSub").textContent = s.total ? `${pct(s.distribution.High / s.total, 0)} of all assessed` : "Need immediate action";
       if (state.model) {
-        countUp($("#kpiAcc"), state.model.metrics.accuracy * 100, { decimals: 1, suffix: "%" });
-        $("#kpiAccSub").textContent = `ROC AUC ${num(state.model.metrics.roc_auc, 3)} · ${state.model.model_name}`;
+        const m = state.model.metrics;
+        countUp($("#kpiAcc"), m.roc_auc, { decimals: 3 });
+        $("#kpiAccSub").textContent = m.recall != null
+          ? `ROC AUC · catches ${Math.round(m.recall * 100)}% of failures (test set)`
+          : "ROC AUC · test set";
       }
       donut($("#donut"), s.distribution);
       $("#distHint").textContent = `${s.total} total`;
